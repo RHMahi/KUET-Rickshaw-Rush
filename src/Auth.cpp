@@ -728,11 +728,11 @@ namespace KUET {
 
     // ===================== PLAYING SCREEN =====================
 
-    ScreenState* PlayingScreen::handleInput(const sf::Event& event) {
+    ScreenState* PlayingScreen::handleInput(const sf::Event& /*event*/) {
         return this;
     }
 
-    void PlayingScreen::render(sf::RenderWindow& window, const sf::Font& font) {
+    void PlayingScreen::render(sf::RenderWindow& /*window*/, const sf::Font& /*font*/) {
         // In-game map rendering happens in main.cpp via dynamic_cast.
         // This method exists to satisfy the interface.
     }

@@ -161,7 +161,6 @@ void Rickshaw::update(float dt) {
     isMoving = false;
     float currentSpeed = speed * speedMult * (hasTurbo ? 2.5f : 1.0f);
     float dx = 0, dy = 0;
-    int direction = 0;
 
     // Boost check for tracking
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift)) {

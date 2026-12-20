@@ -66,6 +66,8 @@ public:
     }
     
     bool isMissionCompleted() const { return missionCompleted; }
+
+    using IMission::checkRequirements;  // keep the base overload visible
     float getCompleteMessageTimer() const { return completeMessageTimer; }
     
     void checkRequirements() {

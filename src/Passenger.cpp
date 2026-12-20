@@ -4,7 +4,7 @@
 using namespace KUET;
 
 Passenger::Passenger(float sx, float sy, std::string name, std::string dest, int amount)
-    : GameObject(sx, sy), passengerName(name), destination(dest), fare(amount), 
+    : GameObject(sx, sy), destination(dest), passengerName(name), fare(amount), 
       isPickedUp(false), missionId(-1), pickupPrompt(false) {
 
     // Collision circle (invisible-ish, used for pickup bounds)
