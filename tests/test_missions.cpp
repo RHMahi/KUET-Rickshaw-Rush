@@ -90,18 +90,47 @@ TEST_CASE("No Damage rule") {
     CHECK(m.isMissionCompletedFlag());
 }
 
-TEST_CASE("Fuel rule compares remaining fuel with the threshold") {
+TEST_CASE("Fuel rule compares the percentage of the tank with the threshold") {
     Rickshaw r(0.f, 0.f);
-    Mission3 m;
+    Mission3 m;                  // needs Fuel > 50%
+
+    // Base 100-unit tank with 49 left: 49% -> fail
     m.Start(&r);
     m.setPassengerPicked();
     r.setPosition(m.getTargetX(), m.getTargetY());
     r.setMaxFuel(49.f);          // clamps current fuel to 49
+    r.setMaxFuel(100.f);
+    CHECK(r.getFuelPercent() == doctest::Approx(49.f));
     m.Update(0.1f, &r);
     CHECK(m.getStatus() == 3);
 
-    r.setMaxFuel(100.f);
+    // Full base tank -> pass
     r.refillFuel();
+    m.Start(&r);
+    m.setPassengerPicked();
+    m.Update(0.1f, &r);
+    CHECK(m.isMissionCompletedFlag());
+}
+
+TEST_CASE("Fuel rule with an upgraded tank uses the percentage, not raw units") {
+    Rickshaw r(0.f, 0.f);
+    Mission3 m;                  // needs Fuel > 50%
+
+    // 100 units in a 250-unit tank is only 40% -> fail
+    r.setMaxFuel(250.f);
+    CHECK(r.getFuel() == doctest::Approx(100.f));
+    CHECK(r.getFuelPercent() == doctest::Approx(40.f));
+    m.Start(&r);
+    m.setPassengerPicked();
+    r.setPosition(m.getTargetX(), m.getTargetY());
+    m.Update(0.1f, &r);
+    CHECK(m.getStatus() == 3);
+
+    // 130 units in a 250-unit tank is 52% -> pass
+    r.refillFuel();
+    r.setMaxFuel(130.f);
+    r.setMaxFuel(250.f);
+    CHECK(r.getFuelPercent() == doctest::Approx(52.f));
     m.Start(&r);
     m.setPassengerPicked();
     m.Update(0.1f, &r);

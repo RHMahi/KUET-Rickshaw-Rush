@@ -39,6 +39,8 @@ namespace KUET {
         // Upgrade accessors
         void setMaxFuel(float cap) { maxFuel = cap; if (fuel > cap) fuel = cap; }
         float getMaxFuel() { return maxFuel; }
+        // Fuel as a percentage of the (possibly upgraded) tank, 0..100
+        float getFuelPercent() { return maxFuel > 0.f ? fuel * 100.0f / maxFuel : 0.f; }
         void setSpeedMult(float m) { speedMult = m; }
         float getSpeedMult() { return speedMult; }
         void setArmorMult(float m) { armorMult = m; }
