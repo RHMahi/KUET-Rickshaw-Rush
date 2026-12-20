@@ -64,6 +64,9 @@ namespace KUET {
         static void setUsersFile(const std::string& path);
         static const std::string& getUsersFile();
 
+        // Rules for NEW usernames: 3-20 characters from A-Z a-z 0-9 _ . -
+        // (existing accounts can still log in whatever their name).
+        static bool isValidNewUsername(const std::string& username);
         static bool userExists(const std::string& username);
         static bool loginUser(const std::string& username, const std::string& password);
         static bool registerUser(const std::string& username, const std::string& password);

@@ -2,6 +2,7 @@
 #include "../include/Campus.h"
 #include "../include/SoundManager.h"
 #include "../include/PasswordHash.h"
+#include "../include/SafeFile.h"
 #include <cmath>
 #include <bits/stdc++.h>
 #include <cstdint>
@@ -86,22 +87,10 @@ namespace KUET {
             return t;
         }
 
-        vector<string> readNonEmptyLines(const string& path) {
-            vector<string> lines;
-            ifstream in(path);
-            string line;
-            while (getline(in, line)) {
-                if (!line.empty() && line.back() == '\r') line.pop_back();
-                if (!line.empty()) lines.push_back(line);
-            }
-            return lines;
-        }
-
-        bool writeLines(const string& path, const vector<string>& lines) {
-            ofstream out(path, ios::trunc);
-            for (const auto& l : lines) out << l << "\n";
-            out.flush();
-            return static_cast<bool>(out);
+        string joinLines(const vector<string>& lines) {
+            string out;
+            for (const auto& l : lines) { out += l; out += '\n'; }
+            return out;
         }
     }
 
@@ -122,8 +111,20 @@ namespace KUET {
         currentUser = UserProfile();
     }
 
+    bool AuthManager::isValidNewUsername(const string& username) {
+        if (username.size() < 3 || username.size() > 20) return false;
+        for (char c : username) {
+            bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                      (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-';
+            if (!ok) return false;
+        }
+        return true;
+    }
+
     bool AuthManager::userExists(const string& username) {
-        for (const auto& line : readNonEmptyLines(usersFile))
+        vector<string> lines;
+        SafeFile::readLines(usersFile, lines);
+        for (const auto& line : lines)
             if (firstToken(line) == username) return true;
         return false;
     }
@@ -133,7 +134,12 @@ namespace KUET {
             cerr << "[AUTH] Password library failed to initialise\n";
             return false;
         }
-        for (const auto& line : readNonEmptyLines(usersFile)) {
+        vector<string> lines;
+        if (SafeFile::readLines(usersFile, lines) == SafeFile::ReadResult::Error) {
+            cerr << "[AUTH] Could not read " << usersFile << "\n";
+            return false;
+        }
+        for (const auto& line : lines) {
             UserRecord r;
             if (!parseRecord(line, r) || r.username != username) continue;
             if (!Password::verify(r.secret, password)) continue;
@@ -158,7 +164,13 @@ namespace KUET {
     }
 
     bool AuthManager::registerUser(const string& username, const string& password) {
-        vector<string> lines = readNonEmptyLines(usersFile);
+        if (!isValidNewUsername(username) || password.empty()) return false;
+
+        vector<string> lines;
+        if (SafeFile::readLines(usersFile, lines) == SafeFile::ReadResult::Error) {
+            cerr << "[AUTH] Could not read " << usersFile << "; account not created\n";
+            return false;
+        }
         for (const auto& line : lines)
             if (firstToken(line) == username) return false;
 
@@ -168,7 +180,11 @@ namespace KUET {
             return false;
         }
         lines.push_back(formatRecord(UserProfile(username, h)));
-        return writeLines(usersFile, lines);
+        if (!SafeFile::writeAtomically(usersFile, joinLines(lines))) {
+            cerr << "[AUTH] Could not write " << usersFile << "; account not created\n";
+            return false;
+        }
+        return true;
     }
 
     bool AuthManager::saveProgress(int extraEarnings, int highestMissionCompleted, int currentScore) {
@@ -177,13 +193,28 @@ namespace KUET {
         currentUser.updateUnlockedMission(highestMissionCompleted);
         currentUser.updateHighestScore(currentScore);
 
+        // If the file exists but cannot be read, do NOT rewrite it: writing
+        // what little we know would erase every other account.
+        vector<string> lines;
+        if (SafeFile::readLines(usersFile, lines) == SafeFile::ReadResult::Error) {
+            cerr << "[SAVE] Could not read " << usersFile << "; progress not saved this time\n";
+            return false;
+        }
+
         // Other players' lines are copied through untouched, so their
         // password hashes are never decoded or rewritten.
-        vector<string> lines = readNonEmptyLines(usersFile);
         const string mine = formatRecord(currentUser);
-        for (auto& line : lines)
-            if (firstToken(line) == currentUser.getUsername()) line = mine;
-        return writeLines(usersFile, lines);
+        bool found = false;
+        for (auto& line : lines) {
+            if (firstToken(line) == currentUser.getUsername()) { line = mine; found = true; }
+        }
+        if (!found) lines.push_back(mine);  // e.g. users.txt was deleted while playing
+
+        if (!SafeFile::writeAtomically(usersFile, joinLines(lines))) {
+            cerr << "[SAVE] Could not write " << usersFile << "; previous save kept\n";
+            return false;
+        }
+        return true;
     }
 
     // Persist current upgrades after a purchase in the garage
@@ -472,8 +503,13 @@ namespace KUET {
                     return this;
                 }
                 if (!AuthManager::loginUser(uname, pass)) {
-                    if (AuthManager::registerUser(uname, pass)) {
-                        AuthManager::loginUser(uname, pass);
+                    if (!AuthManager::userExists(uname) && !AuthManager::isValidNewUsername(uname)) {
+                        SoundManager::play(SFX::Error);
+                        statusMsg = "Username: 3-20 letters, digits, _ . or - (no spaces).";
+                        statusTimer = 3.5f;
+                        return this;
+                    }
+                    if (AuthManager::registerUser(uname, pass) && AuthManager::loginUser(uname, pass)) {
                         SoundManager::play(SFX::Success);
                         statusMsg = "New account created! Welcome, " + uname + "!";
                         statusTimer = 2.0f;
@@ -486,6 +522,8 @@ namespace KUET {
                 } else {
                     SoundManager::play(SFX::Success);
                 }
+                std::fill(pass.begin(), pass.end(), '\0');  // don't keep the password around
+                pass.clear();
                 return new DashboardScreen();
             }
             if (kp->code == sf::Keyboard::Key::Tab) {
