@@ -479,6 +479,13 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
                 // Game er state reset kore dilam jate fresh bhabe shuru hoy
                 isGameOver = false;
                 waitingForNextMission = false;
+                paused = false;
+                helpOpen = false;
+                // Every mission starts from the main gate with a fresh rickshaw
+                // and all story passengers back at their pickup spots.
+                player->setPosition(1805.f, 1370.f);
+                for (auto& pc : passengers) pc->reset();
+                Mechanic::repair(*player);
                 applyUpgradesToPlayer();
 
                 if (ps->isCustomMission()) {
@@ -569,14 +576,14 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
 
         // Turbo (Mission 4+ or any custom mission)
-        if (kp->code == sf::Keyboard::Key::T && (currentMissionIdx >= 3 || isCustomMission)) {
+        if (isPlayingNow && kp->code == sf::Keyboard::Key::T && (currentMissionIdx >= 3 || isCustomMission)) {
             *player = *player + "Turbo";
             SoundManager::play(SFX::Turbo);
             cout << "[ACTION] Turbo activated!\n";
         }
         
         // Enter (Next mission after completion)
-        if (kp->code == sf::Keyboard::Key::Enter && waitingForNextMission) {
+        if (isPlayingNow && kp->code == sf::Keyboard::Key::Enter && waitingForNextMission) {
             waitingForNextMission = false;
             if (isCustomMission) {
                 // Custom missions are one-shot rides: head back to the Dashboard
@@ -599,7 +606,7 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
         
         // U key to change time 
-        if (kp->code == sf::Keyboard::Key::U) {
+        if (isPlayingNow && kp->code == sf::Keyboard::Key::U) {
             static int timeMode = 0;
             timeMode = (timeMode + 1) % 3;
             env.setTime(timeMode);
@@ -635,7 +642,17 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
 
         // Logic
-        if (!paused && !isGameOver && !waitingForNextMission && activeMission && activePassenger) {
+        // Only simulate while a mission is on screen: menus must not drive the
+        // hidden rickshaw, burn fuel or pick up passengers.
+        bool inMission = (dynamic_cast<PlayingScreen*>(currentState) != nullptr);
+        bool simulating = inMission && !paused && !isGameOver && !waitingForNextMission
+                          && activeMission && activePassenger;
+        if (!simulating) {
+            // Menus, pause and result panels: no engine or wind noise
+            SoundManager::setEngine(0.0f, false);
+            SoundManager::stopWind();
+        }
+        if (simulating) {
 
             // Engine / ambient sound based on movement + boost
             {
