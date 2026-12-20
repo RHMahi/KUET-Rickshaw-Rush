@@ -224,10 +224,17 @@ void Rickshaw::update(float dt) {
 
 
 void Rickshaw::takeDamage(int amount) {
-    health -= amount;
+    // Garage armor scales incoming damage (armorMult: 1.0 = none, 0.4 = level 3).
+    // A hit always costs at least 1 point so it still counts for No Damage rides.
+    int real = amount;
+    if (amount > 0) {
+        real = (int)std::lround(amount * armorMult);
+        if (real < 1) real = 1;
+    }
+    health -= real;
     if (health < 0) health = 0;
 
-    if (damageCallback) damageCallback(amount);
+    if (damageCallback) damageCallback(real);
 }
 
 void Rickshaw::setDamageCallback(std::function<void(int)> callback) {
