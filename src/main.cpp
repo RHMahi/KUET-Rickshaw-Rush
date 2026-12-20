@@ -240,7 +240,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     // Font
     sf::Font font;
     std::vector<std::string> fontPaths = {
-        "assets/fonts/arial.ttf",
+        "assets/fonts/LiberationSans-Regular.ttf",  // bundled, SIL Open Font License
         "C:/Windows/Fonts/arial.ttf",
         "C:/Windows/Fonts/seguiemj.ttf"
     };
