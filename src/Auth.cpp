@@ -240,7 +240,12 @@ namespace KUET {
 
     namespace {
 
-        sf::Texture globalBgTex;
+        // Created on first use: an sf::Texture needs an OpenGL context, which
+        // does not exist yet while global objects are being constructed.
+        sf::Texture& globalBgTex() {
+            static sf::Texture tex;
+            return tex;
+        }
         bool isGlobalBgLoaded = false;
         bool hasTriedLoadingBg = false;
 
@@ -339,16 +344,16 @@ namespace KUET {
         void drawBackground(sf::RenderWindow& window, float anim = 0.f) {
             // Use the actual background.png as the photo backdrop, then layer neon on top
             if (!hasTriedLoadingBg) {
-                if (globalBgTex.loadFromFile("background.png")) {
-                    globalBgTex.setSmooth(true);
+                if (globalBgTex().loadFromFile("background.png")) {
+                    globalBgTex().setSmooth(true);
                     isGlobalBgLoaded = true;
                 }
                 hasTriedLoadingBg = true;
             }
 
             if (isGlobalBgLoaded) {
-                sf::Sprite bgSprite(globalBgTex);
-                sf::Vector2u texSize = globalBgTex.getSize();
+                sf::Sprite bgSprite(globalBgTex());
+                sf::Vector2u texSize = globalBgTex().getSize();
                 sf::Vector2u winSize = window.getSize();
                 if (texSize.x > 0 && texSize.y > 0) {
                     bgSprite.setScale(sf::Vector2f((float)winSize.x / texSize.x, (float)winSize.y / texSize.y));
