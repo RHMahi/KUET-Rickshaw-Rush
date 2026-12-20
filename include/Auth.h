@@ -9,7 +9,7 @@ namespace KUET {
     class UserProfile {
     private:
         std::string username;
-        std::string password;
+        std::string passwordHash;   // Argon2id string (or a legacy record until migrated)
         int totalEarnings;
         int unlockedMission;
         int highestScore;
@@ -23,11 +23,12 @@ namespace KUET {
 
     public:
         UserProfile();
-        UserProfile(std::string uname, std::string pass, int earnings = 0, int mission = 1, int score = 0,
+        UserProfile(std::string uname, std::string passHash, int earnings = 0, int mission = 1, int score = 0,
                     int speed = 0, int fuel = 0, int armor = 0, int turbo = 0, int paint = 0);
 
         std::string getUsername() const;
-        std::string getPassword() const;
+        std::string getPasswordHash() const;
+        void setPasswordHash(const std::string& h);
         int getTotalEarnings() const;
         int getUnlockedMission() const;
         int getHighestScore() const;
@@ -53,15 +54,21 @@ namespace KUET {
     private:
         static UserProfile currentUser;
         static bool isLoggedIn;
+        static std::string usersFile;
 
     public:
         static bool checkIsLoggedIn();
         static UserProfile& getCurrentUser();
 
+        // Account file location (default "users.txt"; tests point it elsewhere)
+        static void setUsersFile(const std::string& path);
+        static const std::string& getUsersFile();
+
+        static bool userExists(const std::string& username);
         static bool loginUser(const std::string& username, const std::string& password);
         static bool registerUser(const std::string& username, const std::string& password);
-        static void saveProgress(int extraEarnings, int highestMissionCompleted, int currentScore);
-        static void saveUpgrades();
+        static bool saveProgress(int extraEarnings, int highestMissionCompleted, int currentScore);
+        static bool saveUpgrades();
         static void logout();
     };
 
