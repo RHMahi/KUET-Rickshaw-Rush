@@ -561,14 +561,18 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         // F12 = take a screenshot (saved as PNG in the game folder)
         if (kp->code == sf::Keyboard::Key::F12) {
             static int shotCount = 0;
-            shotCount++;
             sf::Vector2u wSize = window.getSize();
             sf::Image blank(wSize, sf::Color::Black);
             sf::Texture snap;
             (void)snap.loadFromImage(blank);   // establish dimensions
             snap.update(window);               // copy current back buffer
-            std::string nn = shotCount < 10 ? "0" + std::to_string(shotCount) : std::to_string(shotCount);
-            std::string fname = "kuet_rickshaw_shot_" + nn + ".png";
+            // Use the next free number so screenshots from earlier runs aren't overwritten
+            std::string fname;
+            do {
+                shotCount++;
+                std::string nn = shotCount < 10 ? "0" + std::to_string(shotCount) : std::to_string(shotCount);
+                fname = "kuet_rickshaw_shot_" + nn + ".png";
+            } while (std::ifstream(fname).good());
             if (snap.copyToImage().saveToFile(fname))
                 std::cout << "[SHOT] Saved " << fname << "\n";
             else
