@@ -607,8 +607,7 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         
         // U key to change time 
         if (isPlayingNow && kp->code == sf::Keyboard::Key::U) {
-            static int timeMode = 0;
-            timeMode = (timeMode + 1) % 3;
+            int timeMode = (env.getCurrentTime() + 1) % 3;
             env.setTime(timeMode);
             SoundManager::play(SFX::Click);
             cout << "[TIME] Changed to mode: " << timeMode 
@@ -1009,6 +1008,17 @@ else {
                     bt.setPosition(sf::Vector2f(obs.x - 14, obs.y - 18));
                     window.draw(bt);
                 }
+            }
+
+            // 11b. TIME OF DAY (U): tint the campus for afternoon / night.
+            // Morning (the default) draws nothing, so the normal look is unchanged.
+            // Drawn before passengers, markers and the rickshaw so they stay readable.
+            if (env.getCurrentTime() != 0) {
+                sf::RectangleShape tod(camera.getSize());
+                tod.setPosition(camera.getCenter() - camera.getSize() / 2.f);
+                tod.setFillColor(env.getCurrentTime() == 1 ? sf::Color(255, 130, 30, 45)
+                                                           : sf::Color(10, 15, 50, 150));
+                window.draw(tod);
             }
 
             // 12. PASSENGER
