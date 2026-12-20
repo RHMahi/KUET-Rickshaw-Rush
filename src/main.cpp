@@ -753,6 +753,7 @@ else {
                 // Passenger pickup
                 PassengerMission* cm  = activeMission;
                 Passenger* cp  = activePassenger;
+                cp->update(dt);   // advances the waiting passenger's idle/wave animation
                 if (!cm->isPassengerPicked() && !cp->isPicked()) {
                     cp->update(player);
                     if (cp->isPicked()) {
