@@ -162,8 +162,12 @@ void Rickshaw::update(float dt) {
     float currentSpeed = speed * speedMult * (hasTurbo ? 2.5f : 1.0f);
     float dx = 0, dy = 0;
 
-    // Boost check for tracking
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift)) {
+    // Boost only counts (and burns fuel) while actually driving
+    bool driveKey = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)
+                 || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down)
+                 || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left)
+                 || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right);
+    if (driveKey && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift)) {
         currentSpeed *= 1.5f;
         fuel -= 1.5f * dt;
         if (fuel < 0) fuel = 0;
@@ -224,10 +228,17 @@ void Rickshaw::update(float dt) {
 
 
 void Rickshaw::takeDamage(int amount) {
-    health -= amount;
+    // Garage armor scales incoming damage (armorMult: 1.0 = none, 0.4 = level 3).
+    // A hit always costs at least 1 point so it still counts for No Damage rides.
+    int real = amount;
+    if (amount > 0) {
+        real = (int)std::lround(amount * armorMult);
+        if (real < 1) real = 1;
+    }
+    health -= real;
     if (health < 0) health = 0;
 
-    if (damageCallback) damageCallback(amount);
+    if (damageCallback) damageCallback(real);
 }
 
 void Rickshaw::setDamageCallback(std::function<void(int)> callback) {

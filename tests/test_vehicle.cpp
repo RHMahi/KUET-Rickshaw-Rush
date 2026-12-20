@@ -33,13 +33,26 @@ TEST_CASE("damage reduces health, never below zero, and reports to missions") {
     CHECK(r.getHealth() == 0);
 }
 
-TEST_CASE("current behaviour: armor does not reduce damage (Group 2 item, not yet changed)") {
-    // Rickshaw::takeDamage bypasses the armor multiplier. This test pins the
-    // shipped behaviour so it only changes when that fix is approved.
+TEST_CASE("armor upgrades reduce damage") {
     Rickshaw r(0.f, 0.f);
-    r.setArmorMult(0.4f);
-    r.takeDamage(15);
-    CHECK(r.getHealth() == 85);
+    int reported = 0;
+    r.setDamageCallback([&](int d) { reported += d; });
+
+    r.setArmorMult(1.0f - 3 * 0.20f);   // garage level 3 (as main.cpp applies it)
+    r.takeDamage(15);                   // pothole
+    CHECK(r.getHealth() == 94);
+    CHECK(reported == 6);               // missions see the reduced damage
+
+    r.setArmorMult(1.0f - 1 * 0.20f);   // level 1
+    r.takeDamage(5);                    // speed breaker
+    CHECK(r.getHealth() == 90);
+}
+
+TEST_CASE("an armored hit still costs at least 1 point") {
+    Rickshaw r(0.f, 0.f);
+    r.setArmorMult(0.0f);
+    r.takeDamage(5);
+    CHECK(r.getHealth() == 99);
 }
 
 TEST_CASE("mechanic repair restores hull and refills the (upgraded) tank") {

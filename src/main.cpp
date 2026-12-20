@@ -439,6 +439,9 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     
     while (window.isOpen()) {
         float dt = clock.restart().asSeconds();
+        // A stalled frame (window dragged, PC busy) must not teleport the rickshaw
+        // through buildings or skip the mission timer ahead. 60 FPS is unaffected.
+        if (dt > 0.1f) dt = 0.1f;
         worldAnimTimer += dt;
         lastDamageTime += dt;
         
@@ -479,6 +482,13 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
                 // Game er state reset kore dilam jate fresh bhabe shuru hoy
                 isGameOver = false;
                 waitingForNextMission = false;
+                paused = false;
+                helpOpen = false;
+                // Every mission starts from the main gate with a fresh rickshaw
+                // and all story passengers back at their pickup spots.
+                player->setPosition(1805.f, 1370.f);
+                for (auto& pc : passengers) pc->reset();
+                Mechanic::repair(*player);
                 applyUpgradesToPlayer();
 
                 if (ps->isCustomMission()) {
@@ -554,14 +564,18 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         // F12 = take a screenshot (saved as PNG in the game folder)
         if (kp->code == sf::Keyboard::Key::F12) {
             static int shotCount = 0;
-            shotCount++;
             sf::Vector2u wSize = window.getSize();
             sf::Image blank(wSize, sf::Color::Black);
             sf::Texture snap;
             (void)snap.loadFromImage(blank);   // establish dimensions
             snap.update(window);               // copy current back buffer
-            std::string nn = shotCount < 10 ? "0" + std::to_string(shotCount) : std::to_string(shotCount);
-            std::string fname = "kuet_rickshaw_shot_" + nn + ".png";
+            // Use the next free number so screenshots from earlier runs aren't overwritten
+            std::string fname;
+            do {
+                shotCount++;
+                std::string nn = shotCount < 10 ? "0" + std::to_string(shotCount) : std::to_string(shotCount);
+                fname = "kuet_rickshaw_shot_" + nn + ".png";
+            } while (std::ifstream(fname).good());
             if (snap.copyToImage().saveToFile(fname))
                 std::cout << "[SHOT] Saved " << fname << "\n";
             else
@@ -569,14 +583,14 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
 
         // Turbo (Mission 4+ or any custom mission)
-        if (kp->code == sf::Keyboard::Key::T && (currentMissionIdx >= 3 || isCustomMission)) {
+        if (isPlayingNow && kp->code == sf::Keyboard::Key::T && (currentMissionIdx >= 3 || isCustomMission)) {
             *player = *player + "Turbo";
             SoundManager::play(SFX::Turbo);
             cout << "[ACTION] Turbo activated!\n";
         }
         
         // Enter (Next mission after completion)
-        if (kp->code == sf::Keyboard::Key::Enter && waitingForNextMission) {
+        if (isPlayingNow && kp->code == sf::Keyboard::Key::Enter && waitingForNextMission) {
             waitingForNextMission = false;
             if (isCustomMission) {
                 // Custom missions are one-shot rides: head back to the Dashboard
@@ -598,10 +612,17 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             }
         }
         
+        // Esc on the final "MISSION COMPLETE" panel exits, as its hint says
+        if (isPlayingNow && waitingForNextMission && !isCustomMission
+            && !isStoryMissionIndex(currentMissionIdx + 1, missions.size())
+            && kp->code == sf::Keyboard::Key::Escape) {
+            cout << "[GAME] All missions completed! Final Score: " << totalScore << "\n";
+            window.close();
+        }
+
         // U key to change time 
-        if (kp->code == sf::Keyboard::Key::U) {
-            static int timeMode = 0;
-            timeMode = (timeMode + 1) % 3;
+        if (isPlayingNow && kp->code == sf::Keyboard::Key::U) {
+            int timeMode = (env.getCurrentTime() + 1) % 3;
             env.setTime(timeMode);
             SoundManager::play(SFX::Click);
             cout << "[TIME] Changed to mode: " << timeMode 
@@ -635,7 +656,17 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
 
         // Logic
-        if (!paused && !isGameOver && !waitingForNextMission && activeMission && activePassenger) {
+        // Only simulate while a mission is on screen: menus must not drive the
+        // hidden rickshaw, burn fuel or pick up passengers.
+        bool inMission = (dynamic_cast<PlayingScreen*>(currentState) != nullptr);
+        bool simulating = inMission && !paused && !isGameOver && !waitingForNextMission
+                          && activeMission && activePassenger;
+        if (!simulating) {
+            // Menus, pause and result panels: no engine or wind noise
+            SoundManager::setEngine(0.0f, false);
+            SoundManager::stopWind();
+        }
+        if (simulating) {
 
             // Engine / ambient sound based on movement + boost
             {
@@ -736,6 +767,7 @@ else {
                 // Passenger pickup
                 PassengerMission* cm  = activeMission;
                 Passenger* cp  = activePassenger;
+                cp->update(dt);   // advances the waiting passenger's idle/wave animation
                 if (!cm->isPassengerPicked() && !cp->isPicked()) {
                     cp->update(player);
                     if (cp->isPicked()) {
@@ -993,6 +1025,17 @@ else {
                 }
             }
 
+            // 11b. TIME OF DAY (U): tint the campus for afternoon / night.
+            // Morning (the default) draws nothing, so the normal look is unchanged.
+            // Drawn before passengers, markers and the rickshaw so they stay readable.
+            if (env.getCurrentTime() != 0) {
+                sf::RectangleShape tod(camera.getSize());
+                tod.setPosition(camera.getCenter() - camera.getSize() / 2.f);
+                tod.setFillColor(env.getCurrentTime() == 1 ? sf::Color(255, 130, 30, 45)
+                                                           : sf::Color(10, 15, 50, 150));
+                window.draw(tod);
+            }
+
             // 12. PASSENGER
             if (activePassenger && !waitingForNextMission && !isGameOver && !activePassenger->isPicked()) {
                 activePassenger->draw(window);
@@ -1220,7 +1263,7 @@ else {
                 window.draw(cmpHint);
             } else if (activeMission) {
                 // === TOP-LEFT: Stats panel ===
-                float fuelFrac = player->getFuel() / 100.f;
+                float fuelFrac = player->getFuelPercent() / 100.f;
                 float healthFrac = player->getHealth() / 100.f;
                 sf::Color fuelColor = fuelFrac > 0.5f ? sf::Color(0, 200, 120) : (fuelFrac > 0.25f ? sf::Color(255, 180, 0) : sf::Color(230, 60, 60));
                 sf::Color healthColor = healthFrac > 0.5f ? sf::Color(0, 200, 255) : (healthFrac > 0.25f ? sf::Color(255, 180, 0) : sf::Color(230, 60, 60));
@@ -1255,7 +1298,7 @@ else {
                 fuelLbl.setPosition(sf::Vector2f(30.f, 52.f));
                 window.draw(fuelLbl);
                 drawBar(95.f, 55.f, 220.f, 16.f, fuelFrac, fuelColor);
-                sf::Text fuelPct(font, to_string((int)player->getFuel()) + "%", 13);
+                sf::Text fuelPct(font, to_string((int)player->getFuelPercent()) + "%", 13);
                 fuelPct.setFillColor(fuelColor);
                 fuelPct.setPosition(sf::Vector2f(330.f, 52.f));
                 window.draw(fuelPct);

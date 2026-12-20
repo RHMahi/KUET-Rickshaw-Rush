@@ -485,6 +485,8 @@ namespace KUET {
 
     ScreenState* LoginScreen::handleInput(const sf::Event& event) {
         if (const auto* te = event.getIf<sf::Event::TextEntered>()) {
+            if (te->unicode == '\b' || (te->unicode >= 32 && te->unicode < 128))
+                pendingNewUser.clear();   // any edit cancels a pending "create account?"
             if (te->unicode == '\b') {
                 if (typingUname && !uname.empty()) uname.pop_back();
                 else if (!typingUname && !pass.empty()) pass.pop_back();
@@ -508,12 +510,29 @@ namespace KUET {
                     return this;
                 }
                 if (!AuthManager::loginUser(uname, pass)) {
-                    if (!AuthManager::userExists(uname) && !AuthManager::isValidNewUsername(uname)) {
+                    if (AuthManager::userExists(uname)) {
+                        // Existing account, wrong password: never create anything
+                        pendingNewUser.clear();
+                        SoundManager::play(SFX::Error);
+                        statusMsg = "Invalid username or password.";
+                        statusTimer = 3.0f;
+                        return this;
+                    }
+                    if (!AuthManager::isValidNewUsername(uname)) {
                         SoundManager::play(SFX::Error);
                         statusMsg = "Username: 3-20 letters, digits, _ . or - (no spaces).";
                         statusTimer = 3.5f;
                         return this;
                     }
+                    if (pendingNewUser != uname) {
+                        // Unknown name: could be a typo, so ask before creating an account
+                        pendingNewUser = uname;
+                        SoundManager::play(SFX::Click);
+                        statusMsg = "No account \"" + uname + "\". Press ENTER again to create it.";
+                        statusTimer = 5.0f;
+                        return this;
+                    }
+                    pendingNewUser.clear();
                     if (AuthManager::registerUser(uname, pass) && AuthManager::loginUser(uname, pass)) {
                         SoundManager::play(SFX::Success);
                         statusMsg = "New account created! Welcome, " + uname + "!";
@@ -700,7 +719,7 @@ namespace KUET {
         struct StatCard { std::string label; std::string value; std::string unit; sf::Color color; };
         StatCard cards[3] = {
             {"TOTAL BALANCE", to_string(earnings), "TK", UIPalette::NeonGold},
-            {"MISSIONS UNLOCKED", to_string(unlocked) + " / 5", "", UIPalette::NeonCyan2},
+            {"MISSIONS UNLOCKED", to_string(std::min(unlocked, 5)) + " / 5", "", UIPalette::NeonCyan2},
             {"HIGHEST SCORE", to_string(highScore), "XP", UIPalette::NeonPink2}
         };
 
