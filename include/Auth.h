@@ -91,6 +91,7 @@ namespace KUET {
         float cursorTimer = 0.0f;
         std::string statusMsg;
         float statusTimer = 0.0f;
+        std::string pendingNewUser;   // username waiting for a second Enter to be created
     public:
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
