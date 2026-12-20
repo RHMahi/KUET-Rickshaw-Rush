@@ -32,7 +32,7 @@ endif
 
 BUILD := build
 TARGET := game$(EXE)
-TEST_TARGET := $(BUILD)/tests$(EXE)
+TEST_TARGET := $(BUILD)/run_tests$(EXE)
 
 SRC := $(wildcard src/*.cpp)
 OBJ := $(SRC:src/%.cpp=$(BUILD)/src/%.o)
