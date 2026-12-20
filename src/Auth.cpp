@@ -719,7 +719,7 @@ namespace KUET {
         struct StatCard { std::string label; std::string value; std::string unit; sf::Color color; };
         StatCard cards[3] = {
             {"TOTAL BALANCE", to_string(earnings), "TK", UIPalette::NeonGold},
-            {"MISSIONS UNLOCKED", to_string(unlocked) + " / 5", "", UIPalette::NeonCyan2},
+            {"MISSIONS UNLOCKED", to_string(std::min(unlocked, 5)) + " / 5", "", UIPalette::NeonCyan2},
             {"HIGHEST SCORE", to_string(highScore), "XP", UIPalette::NeonPink2}
         };
 
