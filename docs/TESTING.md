@@ -12,13 +12,21 @@ Use a **copy** of the game folder (or `make dist`) so your real `users.txt` isn'
 
 ## Accounts
 
-- [ ] New username (e.g. `tester_1`) + password: "New account created!" and the dashboard greets you
+- [ ] New username (e.g. `tester_1`) + password, Enter: "No account ... Press ENTER again to create it." and no account yet
+- [ ] Enter again: "New account created!" and the dashboard greets you
+- [ ] Typo test: type an unknown name, press Enter once, then edit the name: nothing is created
 - [ ] `users.txt` now has a line starting `tester_1 $argon2id$`; the password text is nowhere in the file
 - [ ] Restart, log in with the right password: works
-- [ ] Wrong password: "Invalid username or password."
+- [ ] Wrong password for an existing name: "Invalid username or password." and no new account
 - [ ] Username with a space or only 2 letters: shows the username rules, no account created
 - [ ] **Old account migration:** with a `users.txt` from the previous release, log in to an old account. Progress (balance, unlocked missions, upgrades) is unchanged, the line now starts with `$argon2id$`, and logging in again still works
 - [ ] After a save, `users.txt.bak` holds the previous version and no `users.txt.tmp` is left behind
+
+## Menus
+
+- [ ] On the login screen hold arrow keys and Space, then sign in and start mission 1: the rickshaw is at the main gate and Rahim is still waiting
+- [ ] Pressing `U` on the dashboard opens the garage and doesn't change the time of day
+- [ ] No engine sound on menus, the pause menu or result panels
 
 ## Story missions
 
@@ -27,14 +35,16 @@ For each mission, pass once and fail once on purpose.
 - [ ] Mission 1: pick up at the Main Gate, deliver to CSE before 60 s; +50 TK, mission 2 unlocks
 - [ ] Mission 1 fail: let the timer run out: game over, `R` retries
 - [ ] Mission 2: hitting a pothole or speed breaker fails "No Damage"
-- [ ] Mission 3: arrives with fuel >= 50 passes
-- [ ] Mission 4: holding `Left Shift` fails "No Boost"; `T` turbo works
+- [ ] Mission 3: arrives with fuel >= 50% passes; with an upgraded tank the HUD never shows over 100%
+- [ ] Mission 4: boosting (`Left Shift` + a drive key) fails "No Boost"; Shift alone while standing still doesn't; `T` turbo works
 - [ ] Mission 5: all conditions; on success the "MISSION COMPLETE" panel appears
-- [ ] After mission 5: press Enter: final panel shows "Missions Completed: 5 / 5" and "Press ESC to exit"; pressing `R` does nothing (no crash); `Esc` closes the game
+- [ ] After mission 5: `Esc` on the "MISSION COMPLETE" panel closes the game
+- [ ] After mission 5 (again): press Enter: final panel shows "Missions Completed: 5 / 5" and "Press ESC to exit"; pressing `R` does nothing (no crash); `Esc` closes the game
 - [ ] Running out of fuel: "Chacha, tel shesh!"; `R` refills fuel and hull
 
 ## Garage
 
+- [ ] With Armor level 3, a pothole costs 6 hull instead of 15
 - [ ] Buy each upgrade level with enough TK; "Not enough balance" when short; "MAX LEVEL" at level 3
 - [ ] Buy Permanent Turbo; buying it again says it's already unlocked
 - [ ] Buy a paint colour: the rickshaw uses it in the next mission
@@ -51,8 +61,10 @@ For each mission, pass once and fail once on purpose.
 ## In-game controls
 
 - [ ] `P` and `Esc` pause and resume; `H` toggles help; `B` (paused) returns to the dashboard; `Q` (paused) quits
-- [ ] `U` cycles time of day; `F12` writes `kuet_rickshaw_shot_NN.png`
-- [ ] Minimap and edge arrow point to the drop point; the gold diamond shows when it's on screen
+- [ ] `U` cycles morning (normal look) / afternoon (warm tint) / night (dark tint); passengers, markers and the rickshaw stay bright
+- [ ] `F12` writes `kuet_rickshaw_shot_NN.png`; after a restart it continues numbering instead of overwriting
+- [ ] The waiting passenger bobs, and waves when you're close
+- [ ] The edge arrow points to the drop point; the gold diamond shows when it's on screen
 - [ ] Gates, the library and monuments are drivable; other buildings block
 
 ## Packaging (Windows)

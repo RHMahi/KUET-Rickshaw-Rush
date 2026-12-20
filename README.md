@@ -73,7 +73,7 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 - Collisions with buildings and road hazards (potholes, speed breakers); gates, the library and monuments are drivable
 - Garage upgrades saved per account: speed, fuel tank, armor, permanent turbo, 5 paint colours
 - Synthesized engine, wind and UI sounds, plus streaming background music
-- Minimap, and an off-screen compass arrow with live distance to the drop point
+- Off-screen compass arrow with live distance to the drop point, and a gold diamond when it's on screen
 - Accounts with saved balance, unlocked missions, high score and upgrades; passwords stored as salted Argon2id hashes
 - Pause, help, game-over and mission-complete overlays
 - F12 screenshot capture
@@ -168,10 +168,12 @@ Implemented in `src/Rickshaw.cpp` / `include/Rickshaw.h`.
 
 - `W A S D` or arrow keys move in 8 directions (diagonals are normalised); the rickshaw turns smoothly to face its direction
 - Base speed 200 units/s; driving burns 2 fuel/s
-- `Left Shift` boosts speed x1.5 and burns an extra 1.5 fuel/s
+- `Left Shift` while driving boosts speed x1.5 and burns an extra 1.5 fuel/s (Shift alone while standing still does nothing)
 - Turbo multiplies speed x2.5 while it is active
 - The rickshaw stays inside the campus bounds
 - At 0 fuel the rickshaw stops until you press `R` (mechanic: full fuel and hull)
+- Fuel is shown as a percentage of your tank, so an upgraded tank still reads 0-100%
+- The world only runs while a mission is on screen; starting any mission puts the rickshaw back at the main gate, repaired
 
 ### Upgrades (bought in the Garage, applied at the start of every mission)
 
@@ -179,7 +181,7 @@ Implemented in `src/Rickshaw.cpp` / `include/Rickshaw.h`.
 |---|---|---|---|
 | Speed Engine | 0-3 | 300 / 500 / 800 | Speed x `1.0 + 0.15 x level` (up to x1.45) |
 | Fuel Tank | 0-3 | 200 / 350 / 600 | Tank holds `100 + 50 x level` (up to 250) |
-| Armor Plating | 0-3 | 250 / 400 / 650 | Purchased and saved, but **does not yet reduce damage** (see [Known Limitations](#known-limitations)) |
+| Armor Plating | 0-3 | 250 / 400 / 650 | Damage x `1.0 - 0.20 x level` (down to x0.4), at least 1 per hit |
 | Permanent Turbo | 0/1 | 1000 | Turbo always on |
 | Paint | 5 colours | 150 each | Classic Yellow, Crystal Blue, Racing Red, Royal Gold, Night Shadow |
 
@@ -214,8 +216,8 @@ Implemented in `include/Missions.h` (base class `PassengerMission`, which implem
 4. **Conditions** (checked on arrival):
    - `TIME_ONLY`: arrive before the timer runs out (running out fails the mission at any time)
    - `NO_DAMAGE`: fails if any damage was taken since the mission started
-   - `FUEL_LIMIT`: fails if remaining fuel is below the threshold (in fuel units)
-   - `NO_BOOST`: fails if `Left Shift` was held at any point since the mission started
+   - `FUEL_LIMIT`: fails if remaining fuel is below the threshold, as a percentage of your tank
+   - `NO_BOOST`: fails if you boosted (`Left Shift` while driving) at any point since the mission started
 5. **Success:** the fare is added to your balance, the next mission is unlocked, and the mission-complete panel appears; press **Enter** for the next mission
 6. **Failure:** game over panel; press **R** to retry the mission or **Esc** to quit
 
@@ -225,11 +227,11 @@ Implemented in `include/Missions.h` (base class `PassengerMission`, which implem
 |---|---|---|---|---|---|
 | 1 | Rahim (CSE Student) | Main Gate -> CSE Building | 50 TK | 60 s | none |
 | 2 | Sultana (Library) | CSE -> KUET Library | 75 TK | 50 s | No Damage |
-| 3 | Shahid (Student) | Library -> Shaheed Minar | 60 TK | 55 s | Fuel >= 50 |
+| 3 | Shahid (Student) | Library -> Shaheed Minar | 60 TK | 55 s | Fuel >= 50% |
 | 4 | Liton (Hall Student) | Shaheed Minar -> Amar Ekushey Hall | 80 TK | 40 s | No Boost |
-| 5 | Gate er Guard | Amar Ekushey Hall -> KUET Main Gate | 150 TK | 70 s | No Damage, Fuel >= 40, No Boost |
+| 5 | Gate er Guard | Amar Ekushey Hall -> KUET Main Gate | 150 TK | 70 s | No Damage, Fuel >= 40%, No Boost |
 
-After mission 5, pressing Enter shows the final panel with "Missions Completed: 5 / 5"; press Esc to exit.
+After mission 5, press Esc on the mission-complete panel to exit, or Enter to see the final panel with "Missions Completed: 5 / 5" (Esc exits from there too).
 
 ### Custom Mission Builder (`C` on the dashboard)
 
@@ -249,7 +251,8 @@ Implemented in `src/Auth.cpp`, `src/PasswordHash.cpp` and `src/SafeFile.cpp`.
 ### Signing in
 
 - Type a username and password (`Tab` switches fields) and press **Enter**
-- If the username doesn't exist yet, a new account is created with that password
+- If the username doesn't exist yet, the game asks first: press **Enter** again to create the account with that password (editing either field cancels)
+- A wrong password for an existing username shows "Invalid username or password." and never creates anything
 - New usernames must be **3-20 characters** from `A-Z a-z 0-9 _ . -` (no spaces)
 
 ### Save file (`users.txt`, created next to the game on first registration)
@@ -293,11 +296,10 @@ Implemented in `src/SoundManager.cpp`.
 ## HUD & UI
 
 - **Top-left panel:** mission number, score, fuel bar, hull bar, timer bar (after pickup) and an objective box
-- **Top-right:** minimap with your position
 - **Drop point:** a pulsing gold diamond and "DROP POINT" label when on screen; otherwise a gold arrow at the screen edge with direction (N/S/E/W) and distance
 - **Overlays:** pause menu (`P`/`Esc`), help (`H`), mission complete, game over
 - Menus share a neon style (`UIPalette`, `drawNeonPanel`, `drawAnimatedNeonBackground` in `src/Auth.cpp`)
-- **F12** saves `kuet_rickshaw_shot_NN.png` in the game folder
+- **F12** saves `kuet_rickshaw_shot_NN.png` in the game folder, using the next free number
 
 ---
 
@@ -349,7 +351,7 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 
 ## Usage
 
-1. **Launch** the game and sign in, or type a new username to register.
+1. **Launch** the game and sign in, or type a new username and press Enter twice to register.
 2. On the **Dashboard**, press `1`-`5` for an unlocked story mission, `U`/`G` for the **Garage**, or `C` for the **Custom Mission Builder**.
 3. Drive to the passenger's beacon and press **Space** to pick them up.
 4. Follow the gold diamond or the edge arrow to the drop point before time runs out, while meeting the mission's conditions.
@@ -374,7 +376,7 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 | Type | Enter username / password |
 | `Tab` | Switch field |
 | `Backspace` | Delete a character |
-| `Enter` | Sign in, or register a new username |
+| `Enter` | Sign in; for a new username, press it again to confirm creating the account |
 
 ### Dashboard
 
@@ -412,11 +414,11 @@ There is no logout key; close the window to switch accounts.
 | Key | Action |
 |---|---|
 | `W A S D` / arrows | Drive |
-| `Left Shift` | Boost (faster, more fuel; counts as "boost" for No Boost missions) |
+| `Left Shift` | Boost while driving (faster, more fuel; counts as "boost" for No Boost missions) |
 | `Space` | Pick up the passenger |
 | `T` | Turbo (missions 4-5 and custom rides) |
 | `R` | Mechanic when out of fuel (full fuel and hull); retry on the game-over panel |
-| `U` | Cycle time of day |
+| `U` | Cycle time of day (morning / afternoon tint / night tint) |
 | `P` / `Esc` | Pause / resume |
 | `H` | Show / hide help |
 | `B` | Back to the Dashboard (while paused; resets the run) |
@@ -438,7 +440,7 @@ Runs the unit tests in `tests/` (doctest). They need no window or GPU and cover:
 - Username rules, including the old "spaces in usernames" account-overwrite problem
 - Atomic saving: backups, failed writes, unreadable or deleted `users.txt`
 - Mission rules: timer, drop radius, No Damage / Fuel / No Boost, the mission table, custom rides
-- Vehicle stats: fuel tank, damage, repair, turbo
+- Vehicle stats: fuel tank, damage, armor, repair, turbo
 - Map data: buildings, passable buildings, roads, reachable drop points
 
 Tests use temporary files and never touch your `users.txt`. GitHub Actions runs the build, the tests and `make dist` on Windows for every push and pull request.
@@ -449,17 +451,9 @@ Gameplay, visuals and audio are checked by hand with the checklist in [docs/TEST
 
 ## Known Limitations
 
-These are known differences between the game's intent and its current behaviour. They are left as they are for now so gameplay doesn't change unexpectedly:
+These are known differences between the game's intent and its current behaviour:
 
-- **Armor upgrades don't reduce damage yet.** The level is bought and saved, but damage is applied at full strength.
-- **Fuel percentages assume a 100-unit tank.** With an upgraded tank the HUD can show over 100%, and the "Fuel > 50%" / "Fuel > 40%" conditions compare raw fuel units (50 / 40).
-- **Holding Shift counts as boosting even when standing still** (and burns fuel), which fails No Boost missions.
-- **The game world keeps running behind the menus.** Keys typed on the login screen or dashboard can move the hidden rickshaw; typing a space near the start can pick up mission 1's passenger early (use Pause, then `B`, to reset). Starting a mission from the dashboard doesn't move the rickshaw back to the start.
-- **Passenger animations are static** (no bobbing or walking cycle yet).
-- **Time of day is mostly hidden:** `U` changes a sky layer that sits under the campus, so it only shows past the map edge; the headlight beam is always on.
-- **Mistyping a username creates a new empty account** instead of showing an error.
-- **After mission 5** the panel says "Press ESC to exit", but Esc only works after pressing Enter.
-- The dashboard can show "MISSIONS UNLOCKED 6 / 5" after the campaign; the high score is the total of the current session; the minimap direction marker always points the same way; F12 numbering restarts each launch and can overwrite earlier screenshots.
+- The high score is the total of the current session; the minimap is drawn in world coordinates, so on most screen sizes it sits off the campus and isn't visible.
 - Menus assume a large window: on small screens (for example 1366x768) the Custom Mission Builder's side panel is cut off.
 - `background.png` (the menu photo in the screenshots) is optional and not included; `assets/lv1.tmx` is unused.
 
