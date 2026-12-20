@@ -51,7 +51,7 @@ void Environment::setTime(int timeMode) {
     }
 }
 
-void Environment::update(float dt) {
+void Environment::update(float /*dt*/) {
    
 }
 

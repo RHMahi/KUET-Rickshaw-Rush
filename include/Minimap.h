@@ -27,7 +27,7 @@ private:
     
 public:
     // Member initializer list
-    Minimap(float worldW, float worldH, float screenW, float screenH, sf::Font& fnt)
+    Minimap(float worldW, float worldH, float screenW, float /*screenH*/, sf::Font& fnt)
         : label(fnt, "MAP", 10)          
     {
         worldWidth = worldW;
