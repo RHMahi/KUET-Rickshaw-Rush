@@ -1237,7 +1237,7 @@ else {
                 window.draw(cmpHint);
             } else if (activeMission) {
                 // === TOP-LEFT: Stats panel ===
-                float fuelFrac = player->getFuel() / 100.f;
+                float fuelFrac = player->getFuelPercent() / 100.f;
                 float healthFrac = player->getHealth() / 100.f;
                 sf::Color fuelColor = fuelFrac > 0.5f ? sf::Color(0, 200, 120) : (fuelFrac > 0.25f ? sf::Color(255, 180, 0) : sf::Color(230, 60, 60));
                 sf::Color healthColor = healthFrac > 0.5f ? sf::Color(0, 200, 255) : (healthFrac > 0.25f ? sf::Color(255, 180, 0) : sf::Color(230, 60, 60));
@@ -1272,7 +1272,7 @@ else {
                 fuelLbl.setPosition(sf::Vector2f(30.f, 52.f));
                 window.draw(fuelLbl);
                 drawBar(95.f, 55.f, 220.f, 16.f, fuelFrac, fuelColor);
-                sf::Text fuelPct(font, to_string((int)player->getFuel()) + "%", 13);
+                sf::Text fuelPct(font, to_string((int)player->getFuelPercent()) + "%", 13);
                 fuelPct.setFillColor(fuelColor);
                 fuelPct.setPosition(sf::Vector2f(330.f, 52.f));
                 window.draw(fuelPct);

@@ -86,7 +86,7 @@ public:
                     }
                     break;
                 case RequirementType::FUEL_LIMIT:
-                    if (playerRef->getFuel() < req.value) {
+                    if (playerRef->getFuelPercent() < req.value) {
                         req.achieved = false;
                         dialogue = "Failed: Fuel below " + std::to_string((int)req.value) + "%! Mission Failed!";
                         missionStatus = 3;
