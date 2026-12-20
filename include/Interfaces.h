@@ -42,7 +42,7 @@ namespace KUET {
     public:
         virtual void Start(void* playerPtr) = 0;
         
-        virtual void Update(float dt, void* playerPtr) {
+        virtual void Update(float dt, void* /*playerPtr*/) {
             if (missionStatus == 1 && timerStarted) {
                 timeLimit -= dt;
                 if (timeLimit <= 0.0f) {
@@ -62,7 +62,7 @@ namespace KUET {
             requirements.push_back(MissionRequirement(type, value, desc));
         }
         
-        virtual void checkRequirements(void* playerPtr) {}
+        virtual void checkRequirements(void* /*playerPtr*/) {}
         
         std::string getDialogue() const { return dialogue; }
         int getStatus() const { return missionStatus; }
