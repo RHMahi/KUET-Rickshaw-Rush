@@ -605,6 +605,14 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             }
         }
         
+        // Esc on the final "MISSION COMPLETE" panel exits, as its hint says
+        if (isPlayingNow && waitingForNextMission && !isCustomMission
+            && !isStoryMissionIndex(currentMissionIdx + 1, missions.size())
+            && kp->code == sf::Keyboard::Key::Escape) {
+            cout << "[GAME] All missions completed! Final Score: " << totalScore << "\n";
+            window.close();
+        }
+
         // U key to change time 
         if (isPlayingNow && kp->code == sf::Keyboard::Key::U) {
             int timeMode = (env.getCurrentTime() + 1) % 3;
