@@ -162,8 +162,12 @@ void Rickshaw::update(float dt) {
     float currentSpeed = speed * speedMult * (hasTurbo ? 2.5f : 1.0f);
     float dx = 0, dy = 0;
 
-    // Boost check for tracking
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift)) {
+    // Boost only counts (and burns fuel) while actually driving
+    bool driveKey = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)
+                 || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down)
+                 || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left)
+                 || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D) || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right);
+    if (driveKey && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift)) {
         currentSpeed *= 1.5f;
         fuel -= 1.5f * dt;
         if (fuel < 0) fuel = 0;
