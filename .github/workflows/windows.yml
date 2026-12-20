@@ -1,0 +1,59 @@
+name: Windows build and tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msys2-ucrt64:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Same toolchain and packages as the README's install steps
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: make
+          pacboy: >-
+            gcc:p
+            pkgconf:p
+            sfml:p
+            libsodium:p
+
+      - name: Toolchain versions
+        run: |
+          g++ --version | head -n 1
+          echo "SFML $(pkg-config --modversion sfml-graphics)"
+          echo "libsodium $(pkg-config --modversion libsodium)"
+
+      - name: Build
+        run: make -j4
+
+      - name: Unit tests
+        run: make test
+
+      - name: Package
+        run: make dist
+
+      - name: Check the packaged game has its DLLs and assets
+        run: |
+          ls dist
+          test -f dist/game.exe
+          test -f dist/assets/fonts/LiberationSans-Regular.ttf
+          ls dist/*.dll | grep -i sfml-graphics
+          ls dist/*.dll | grep -i sodium
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kuet-rickshaw-rush-windows
+          path: dist/
+          if-no-files-found: error
