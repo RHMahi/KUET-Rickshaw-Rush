@@ -439,6 +439,9 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     
     while (window.isOpen()) {
         float dt = clock.restart().asSeconds();
+        // A stalled frame (window dragged, PC busy) must not teleport the rickshaw
+        // through buildings or skip the mission timer ahead. 60 FPS is unaffected.
+        if (dt > 0.1f) dt = 0.1f;
         worldAnimTimer += dt;
         lastDamageTime += dt;
         
