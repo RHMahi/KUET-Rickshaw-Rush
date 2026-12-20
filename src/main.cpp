@@ -11,6 +11,7 @@
 #include "../include/Environment.h"
 #include "../include/Auth.h"
 #include "../include/SoundManager.h"
+#include "../include/MissionFlow.h"
 using namespace KUET;
 using namespace std;
 
@@ -634,7 +635,7 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
 
         // Logic
-        if (!paused && !isGameOver && !waitingForNextMission) {
+        if (!paused && !isGameOver && !waitingForNextMission && activeMission && activePassenger) {
 
             // Engine / ambient sound based on movement + boost
             {
@@ -1122,14 +1123,18 @@ else {
                 goDur.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 20.f));
                 window.draw(goDur);
 
-                sf::Text goHint(font, "Press R to retry mission   |   ESC to exit", 15);
+                // After the final mission there is nothing left to retry
+                bool canRetry = isCustomMission
+                    ? (customMission != nullptr)
+                    : isStoryMissionIndex(currentMissionIdx, missions.size());
+                sf::Text goHint(font, canRetry ? "Press R to retry mission   |   ESC to exit" : "Press ESC to exit", 15);
                 goHint.setFillColor(sf::Color(160, 175, 195));
                 sf::FloatRect ghb = goHint.getLocalBounds();
                 goHint.setOrigin(sf::Vector2f(ghb.position.x + ghb.size.x/2.f, ghb.position.y + ghb.size.y/2.f));
                 goHint.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 75.f));
                 window.draw(goHint);
 
-                if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::R)) {
+                if (canRetry && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::R)) {
                     // Retry current mission
                     isGameOver = false;
                     waitingForNextMission = false;
@@ -1213,7 +1218,7 @@ else {
                 cmpHint.setOrigin(sf::Vector2f(chb.position.x + chb.size.x/2.f, chb.position.y + chb.size.y/2.f));
                 cmpHint.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 110.f));
                 window.draw(cmpHint);
-            } else {
+            } else if (activeMission) {
                 // === TOP-LEFT: Stats panel ===
                 float fuelFrac = player->getFuel() / 100.f;
                 float healthFrac = player->getHealth() / 100.f;
