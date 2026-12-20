@@ -1,17 +1,22 @@
 # Build output
+build/
+dist/
+game
 game.exe
 *.o
 *.obj
+*.d
 
 # SFML runtime DLLs (installed via pacman, never committed)
 *.dll
 
-# Local player accounts & progress
+# Local player accounts & progress (private data: never commit)
 users.txt
+users.txt.tmp
+users.txt.bak
 
-# Local high scores / stray files
-data/highscore.txt
-cd
+# In-game F12 screenshots
+kuet_rickshaw_shot_*.png
 
 # OS junk
 Thumbs.db
