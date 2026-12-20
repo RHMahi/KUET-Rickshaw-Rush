@@ -1,40 +1,25 @@
 #include "../include/Auth.h"
 #include "../include/Campus.h"
 #include "../include/SoundManager.h"
+#include "../include/PasswordHash.h"
 #include <cmath>
 #include <bits/stdc++.h>
 #include <cstdint>
 using namespace std;
 namespace KUET {
 
-    // ===================== Binary Encoding / Decoding =====================
-
-    static string stringToBinary(const string& text) {
-        string bin;
-        for (char c : text) bin += bitset<8>(c).to_string();
-        return bin;
-    }
-
-    static string binaryToString(const string& bin) {
-        string text;
-        for (size_t i = 0; i < bin.length(); i += 8) {
-            if (i + 8 <= bin.length())
-                text += char(bitset<8>(bin.substr(i, 8)).to_ulong());
-        }
-        return text;
-    }
-
     // ===================== UserProfile Implementations =====================
 
     UserProfile::UserProfile()
         : totalEarnings(0), unlockedMission(1), highestScore(0),
           speedUpgrade(0), fuelUpgrade(0), armorUpgrade(0), turboUpgrade(0), paintIndex(0) {}
-    UserProfile::UserProfile(string u, string p, int e, int m, int s, int spd, int f, int ar, int tb, int pnt)
-        : username(u), password(p), totalEarnings(e), unlockedMission(m), highestScore(s),
+    UserProfile::UserProfile(string u, string h, int e, int m, int s, int spd, int f, int ar, int tb, int pnt)
+        : username(u), passwordHash(h), totalEarnings(e), unlockedMission(m), highestScore(s),
           speedUpgrade(spd), fuelUpgrade(f), armorUpgrade(ar), turboUpgrade(tb), paintIndex(pnt) {}
 
     string UserProfile::getUsername() const { return username; }
-    string UserProfile::getPassword() const { return password; }
+    string UserProfile::getPasswordHash() const { return passwordHash; }
+    void UserProfile::setPasswordHash(const string& h) { passwordHash = h; }
     int UserProfile::getTotalEarnings() const { return totalEarnings; }
     int UserProfile::getUnlockedMission() const { return unlockedMission; }
     int UserProfile::getHighestScore() const { return highestScore; }
@@ -59,92 +44,152 @@ namespace KUET {
     void UserProfile::setTurboUpgrade(int v) { turboUpgrade = v ? 1 : 0; }
     void UserProfile::setPaintIndex(int v) { paintIndex = v < 0 ? 0 : (v > 4 ? 4 : v); }
 
+    // ===================== Account file helpers =====================
+    //
+    // users.txt holds one account per line, fields separated by spaces:
+    //   username secret earnings unlockedMission score speed fuel armor turbo paint
+    // "secret" is an Argon2id hash string; accounts created before hashing still
+    // hold the old bitset encoding until their next successful login.
+
+    namespace {
+        struct UserRecord {
+            string username, secret;
+            int e = 0, m = 1, s = 0;
+            int spd = 0, fuel = 0, ar = 0, tb = 0, pnt = 0;
+        };
+
+        // Parses one line; returns false for lines without username + secret.
+        bool parseRecord(const string& line, UserRecord& r) {
+            istringstream iss(line);
+            if (!(iss >> r.username >> r.secret)) return false;
+            iss >> r.e >> r.m >> r.s;
+            // Extended upgrade fields (backward compatible: default 0 if absent)
+            iss >> r.spd >> r.fuel >> r.ar >> r.tb >> r.pnt;
+            return true;
+        }
+
+        string formatRecord(const UserProfile& u) {
+            ostringstream os;
+            os << u.getUsername() << " " << u.getPasswordHash()
+               << " " << u.getTotalEarnings() << " " << u.getUnlockedMission()
+               << " " << u.getHighestScore()
+               << " " << u.getSpeedUpgrade() << " " << u.getFuelUpgrade()
+               << " " << u.getArmorUpgrade() << " " << u.getTurboUpgrade()
+               << " " << u.getPaintIndex();
+            return os.str();
+        }
+
+        string firstToken(const string& line) {
+            istringstream iss(line);
+            string t;
+            iss >> t;
+            return t;
+        }
+
+        vector<string> readNonEmptyLines(const string& path) {
+            vector<string> lines;
+            ifstream in(path);
+            string line;
+            while (getline(in, line)) {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (!line.empty()) lines.push_back(line);
+            }
+            return lines;
+        }
+
+        bool writeLines(const string& path, const vector<string>& lines) {
+            ofstream out(path, ios::trunc);
+            for (const auto& l : lines) out << l << "\n";
+            out.flush();
+            return static_cast<bool>(out);
+        }
+    }
+
     // ===================== AuthManager Implementations =====================
 
     UserProfile AuthManager::currentUser;
     bool AuthManager::isLoggedIn = false;
-    const string FILE_NAME = "users.txt";
+    string AuthManager::usersFile = "users.txt";
 
     bool AuthManager::checkIsLoggedIn() { return isLoggedIn; }
     UserProfile& AuthManager::getCurrentUser() { return currentUser; }
+
+    void AuthManager::setUsersFile(const string& path) { usersFile = path; }
+    const string& AuthManager::getUsersFile() { return usersFile; }
 
     void AuthManager::logout() {
         isLoggedIn = false;
         currentUser = UserProfile();
     }
 
+    bool AuthManager::userExists(const string& username) {
+        for (const auto& line : readNonEmptyLines(usersFile))
+            if (firstToken(line) == username) return true;
+        return false;
+    }
+
     bool AuthManager::loginUser(const string& username, const string& password) {
-        ifstream file(FILE_NAME);
-        string line;
-        while (getline(file, line)) {
-            if (line.empty()) continue;
-            istringstream iss(line);
-            string u, binPass;
-            int e = 0, m = 1, s = 0;
-            int spd = 0, fuel = 0, ar = 0, tb = 0, pnt = 0;
-            if (!(iss >> u >> binPass)) continue;
-            iss >> e >> m >> s;
-            // Extended upgrade fields (backward compatible: default 0 if absent)
-            iss >> spd >> fuel >> ar >> tb >> pnt;
-            if (u == username && binaryToString(binPass) == password) {
-                currentUser = UserProfile(u, password, e, m, s, spd, fuel, ar, tb, pnt);
-                isLoggedIn = true;
-                return true;
+        if (!Password::init()) {
+            cerr << "[AUTH] Password library failed to initialise\n";
+            return false;
+        }
+        for (const auto& line : readNonEmptyLines(usersFile)) {
+            UserRecord r;
+            if (!parseRecord(line, r) || r.username != username) continue;
+            if (!Password::verify(r.secret, password)) continue;
+
+            currentUser = UserProfile(r.username, r.secret, r.e, r.m, r.s, r.spd, r.fuel, r.ar, r.tb, r.pnt);
+            isLoggedIn = true;
+
+            // Upgrade legacy (or outdated) records to a fresh Argon2id hash.
+            if (Password::needsRehash(r.secret)) {
+                string fresh = Password::hash(password);
+                if (!fresh.empty()) {
+                    currentUser.setPasswordHash(fresh);
+                    if (saveProgress(0, currentUser.getUnlockedMission(), currentUser.getHighestScore()))
+                        cout << "[AUTH] Account security upgraded for " << username << "\n";
+                    else
+                        cerr << "[AUTH] Could not save upgraded password hash; will retry next save\n";
+                }
             }
+            return true;
         }
         return false;
     }
 
     bool AuthManager::registerUser(const string& username, const string& password) {
-        ifstream fileIn(FILE_NAME);
-        string line;
-        while (getline(fileIn, line)) {
-            if (line.empty()) continue;
-            istringstream iss(line);
-            string u, p;
-            if ((iss >> u >> p) && u == username) return false;
+        vector<string> lines = readNonEmptyLines(usersFile);
+        for (const auto& line : lines)
+            if (firstToken(line) == username) return false;
+
+        string h = Password::hash(password);
+        if (h.empty()) {
+            cerr << "[AUTH] Could not hash password; account not created\n";
+            return false;
         }
-        ofstream fileOut(FILE_NAME, ios::app);
-        fileOut << username << " " << stringToBinary(password) << " 0 1 0 0 0 0 0 0\n";
-        return true;
+        lines.push_back(formatRecord(UserProfile(username, h)));
+        return writeLines(usersFile, lines);
     }
 
-    void AuthManager::saveProgress(int extraEarnings, int highestMissionCompleted, int currentScore) {
-        if (!isLoggedIn) return;
+    bool AuthManager::saveProgress(int extraEarnings, int highestMissionCompleted, int currentScore) {
+        if (!isLoggedIn) return false;
         currentUser.addEarnings(extraEarnings);
         currentUser.updateUnlockedMission(highestMissionCompleted);
         currentUser.updateHighestScore(currentScore);
 
-        vector<UserProfile> users;
-        ifstream fileIn(FILE_NAME);
-        string line;
-        while (getline(fileIn, line)) {
-            if (line.empty()) continue;
-            istringstream iss(line);
-            string u, binPass;
-            int e = 0, m = 1, s = 0;
-            int spd = 0, fuel = 0, ar = 0, tb = 0, pnt = 0;
-            if (!(iss >> u >> binPass)) continue;
-            iss >> e >> m >> s;
-            iss >> spd >> fuel >> ar >> tb >> pnt;
-            if (u == currentUser.getUsername()) users.push_back(currentUser);
-            else users.push_back(UserProfile(u, binaryToString(binPass), e, m, s, spd, fuel, ar, tb, pnt));
-        }
-        ofstream fileOut(FILE_NAME);
-        for (const auto& user : users) {
-            fileOut << user.getUsername() << " " << stringToBinary(user.getPassword())
-                    << " " << user.getTotalEarnings() << " " << user.getUnlockedMission()
-                    << " " << user.getHighestScore()
-                    << " " << user.getSpeedUpgrade() << " " << user.getFuelUpgrade()
-                    << " " << user.getArmorUpgrade() << " " << user.getTurboUpgrade()
-                    << " " << user.getPaintIndex() << "\n";
-        }
+        // Other players' lines are copied through untouched, so their
+        // password hashes are never decoded or rewritten.
+        vector<string> lines = readNonEmptyLines(usersFile);
+        const string mine = formatRecord(currentUser);
+        for (auto& line : lines)
+            if (firstToken(line) == currentUser.getUsername()) line = mine;
+        return writeLines(usersFile, lines);
     }
 
     // Persist current upgrades after a purchase in the garage
-    void AuthManager::saveUpgrades() {
-        if (!isLoggedIn) return;
-        saveProgress(0, currentUser.getUnlockedMission(), currentUser.getHighestScore());
+    bool AuthManager::saveUpgrades() {
+        if (!isLoggedIn) return false;
+        return saveProgress(0, currentUser.getUnlockedMission(), currentUser.getHighestScore());
     }
 
     // ===================== Shared UI Helpers =====================
