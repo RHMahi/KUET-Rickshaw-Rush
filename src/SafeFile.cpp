@@ -50,6 +50,7 @@ namespace SafeFile {
         bool exists = fs::exists(fs::path(path), ec);
         if (ec) return ReadResult::Error;
         if (!exists) return ReadResult::Missing;
+        if (!fs::is_regular_file(fs::path(path), ec) || ec) return ReadResult::Error;
 
         std::ifstream in(path, std::ios::binary);
         if (!in) return ReadResult::Error;
