@@ -445,19 +445,6 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
         worldAnimTimer += dt;
         lastDamageTime += dt;
         
-        // Active mission/passenger: a story mission, or a player-built custom mission
-        PassengerMission* activeMission = nullptr;
-        Passenger* activePassenger = nullptr;
-        if (isCustomMission && customMission && customPassenger) {
-            activeMission = customMission;
-            activePassenger = customPassenger;
-        } else if (currentMissionIdx >= 0 && currentMissionIdx < (int)missions.size()) {
-            activeMission = missions[currentMissionIdx];
-            if (currentMissionIdx < (int)passengers.size())
-                activePassenger = passengers[currentMissionIdx];
-        }
-        
-        
         fpsTimer += dt;
         frameCount++;
         if (fpsTimer >= 1.0f) {
@@ -653,6 +640,20 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             delete currentState;
             currentState = new DashboardScreen();
             cout << "[MENU] Back at Dashboard. Pick a mission (1-5), press C for a custom mission, or open the Garage (U).\n";
+        }
+
+        // Active mission/passenger: a story mission, or a player-built custom mission.
+        // Picked after the events above: Enter moves on to the next mission, and using
+        // the finished one for the rest of the frame would complete the new one too.
+        PassengerMission* activeMission = nullptr;
+        Passenger* activePassenger = nullptr;
+        if (isCustomMission && customMission && customPassenger) {
+            activeMission = customMission;
+            activePassenger = customPassenger;
+        } else if (currentMissionIdx >= 0 && currentMissionIdx < (int)missions.size()) {
+            activeMission = missions[currentMissionIdx];
+            if (currentMissionIdx < (int)passengers.size())
+                activePassenger = passengers[currentMissionIdx];
         }
 
         // Logic

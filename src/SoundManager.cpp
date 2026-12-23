@@ -227,7 +227,7 @@ namespace KUET {
             stopEngine();
             return;
         }
-        if (!engineSound || !engineBuf) startEngine();
+        if (!enginePlaying) startEngine();  // also restarts it after a stop
         // Pitch rises with speed; boost pushes it higher and louder
         float basePitch = 0.9f + speedFrac * 0.6f;
         float pitch = boosting ? basePitch * 1.28f : basePitch;
