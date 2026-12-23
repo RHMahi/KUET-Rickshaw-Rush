@@ -27,6 +27,7 @@ Use a **copy** of the game folder (or `make dist`) so your real `users.txt` isn'
 - [ ] On the login screen hold arrow keys and Space, then sign in and start mission 1: the rickshaw is at the main gate and Rahim is still waiting
 - [ ] Pressing `U` on the dashboard opens the garage and doesn't change the time of day
 - [ ] No engine sound on menus, the pause menu or result panels
+- [ ] In a mission, drive, stop, then drive again: the engine sound comes back every time
 
 ## Story missions
 
@@ -34,6 +35,7 @@ For each mission, pass once and fail once on purpose.
 
 - [ ] Mission 1: pick up at the Main Gate, deliver to CSE before 60 s; +50 TK, mission 2 unlocks
 - [ ] Mission 1 fail: let the timer run out: game over, `R` retries
+- [ ] After mission 1, `Enter` starts mission 2: no second reward, and the rider is waiting to be picked up
 - [ ] Mission 2: hitting a pothole or speed breaker fails "No Damage"
 - [ ] Mission 3: arrives with fuel >= 50% passes; with an upgraded tank the HUD never shows over 100%
 - [ ] Mission 4: boosting (`Left Shift` + a drive key) fails "No Boost"; Shift alone while standing still doesn't; `T` turbo works
