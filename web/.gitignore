@@ -1,0 +1,4 @@
+# Browser build output and downloaded libraries
+build/
+dist/
+deps/
