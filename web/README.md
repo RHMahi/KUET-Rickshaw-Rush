@@ -12,6 +12,7 @@ The game itself is not changed: `src/` and `include/` are compiled as they are. 
 | `backend/Storage.cpp` | File flushing (nothing to do in a browser) |
 | `include/` | Headers that GCC or SFML provide on the desktop but not here |
 | `index.html` | The page: loading screen, scaling, saving accounts, F12 downloads |
+| `controller.js`, `controller.css` | On-screen controller for players without a keyboard |
 
 SFML's own code still does the shapes, text, fonts and images, so the picture matches the desktop game.
 
@@ -34,4 +35,4 @@ make serve    # http://localhost:8000
 - Music starts after the first key press, because browsers block sound before that. Sound pauses while the tab is hidden.
 - `F12` downloads the screenshot.
 - Quitting shows a "Play again" button.
-- A keyboard is needed; there are no touch controls.
+- An on-screen controller can be switched on with the button in the top right corner. On phones and tablets the page offers it before the game starts. It has a steering wheel with the driving keys, and a keyboard for the login and menu screens; it changes between them by itself, or with the button next to it.
