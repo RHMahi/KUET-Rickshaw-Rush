@@ -1,5 +1,6 @@
 // Web build: sf::RenderTarget on WebGL 2. Browsers don't have the
 // fixed-function OpenGL that SFML's own RenderTarget.cpp uses.
+#include "LoginForm.hpp"
 #include "Renderer.hpp"
 
 #include <SFML/Graphics/Drawable.hpp>
@@ -247,6 +248,7 @@ void RenderTarget::applyCurrentView()
 
 void RenderTarget::draw(const Drawable& drawable, const RenderStates& states)
 {
+    web::noteDrawn(drawable);
     drawable.draw(*this, states);
 }
 

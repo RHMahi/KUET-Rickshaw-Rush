@@ -104,8 +104,9 @@
 .half:last-child { right: var(--edge); }
 .half .key { padding: 0; background: rgb(9 13 28 / .5); font-size: 16px; }
 .half .key.word { font-size: 12px; }
-.half .space { grid-column: span 3; }
-.half .enter:not(.down) { border-color: var(--pink); color: #ff9acb; }
+.half .tab, .half .space { grid-column: span 2; }
+.half .tab { white-space: nowrap; }
+.half :is(.enter, .next-field):not(.down) { border-color: var(--pink); color: #ff9acb; }
 .half .shift.active { background: var(--ink); color: #1a1024; }
 
 .turn-hint { display: none; }
@@ -129,4 +130,8 @@
   .stick { width: calc(var(--edge) + 152px); }
   .stick svg { left: var(--edge); }
   .actions .key:not(.big) { font-size: 12px; }
+  .half .key.word { font-size: 10.5px; }
+}
+@media (max-width: 350px) and (orientation: portrait) {
+  .half .key.word { font-size: 9px; }
 }

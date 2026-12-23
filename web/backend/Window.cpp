@@ -1,6 +1,7 @@
 // Web build: sf::Window, sf::RenderWindow, sf::VideoMode and sf::Keyboard on
 // an HTML canvas. Key presses arrive as browser events and are queued until
 // the game polls them.
+#include "LoginForm.hpp"
 #include "Renderer.hpp"
 
 #include <SFML/Graphics/Image.hpp>
@@ -223,6 +224,7 @@ void Window::setFramerateLimit(unsigned int limit)
 void Window::display()
 {
     web::flush();
+    web::reportLoginForm();
     tapped.fill(false);
     web_wait_frame(m_frameTimeLimit.asSeconds() * 1000.0);
 }

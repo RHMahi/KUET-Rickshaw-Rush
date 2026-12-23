@@ -8,6 +8,7 @@ The game itself is not changed: `src/` and `include/` are compiled as they are. 
 |---|---|
 | `backend/RenderTarget.cpp`, `Texture.cpp`, `Renderer.hpp` | Drawing with WebGL 2 |
 | `backend/Window.cpp` | Canvas, keyboard and the 60 FPS frame limit |
+| `backend/LoginForm.cpp` | Lets a tap on a login field select it |
 | `backend/Audio.cpp`, `include/SFML/Audio.hpp` | Sound effects and music |
 | `backend/Storage.cpp` | File flushing (nothing to do in a browser) |
 | `include/` | Headers that GCC or SFML provide on the desktop but not here |
@@ -35,4 +36,4 @@ make serve    # http://localhost:8000
 - Music starts after the first key press, because browsers block sound before that. Sound pauses while the tab is hidden.
 - `F12` downloads the screenshot.
 - Quitting shows a "Play again" button.
-- An on-screen controller can be switched on with the button in the top right corner. On phones and tablets the page offers it before the game starts. It has a steering wheel with the driving keys, and a keyboard for the login and menu screens; it changes between them by itself, or with the button next to it.
+- An on-screen controller can be switched on with the button in the top right corner. On phones and tablets the page offers it before the game starts. It has a steering wheel with the driving keys, and a keyboard for the login and menu screens; it changes between them by itself, or with the button next to it. On the login screen, tapping a field selects it.
