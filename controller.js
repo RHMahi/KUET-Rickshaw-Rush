@@ -189,7 +189,7 @@ const Controller = (() => {
   left.append(shiftKey);
   addCharacters(left, 'zxcv');
   addKey(left, 'Esc', 'Escape', 'Escape', 'word');
-  addKey(left, 'Tab', 'Tab', 'Tab', 'word');
+  const tabKey = addKey(left, 'Tab', 'Tab', 'Tab', 'word tab');
   addKey(left, 'Space', 'Space', ' ', 'word space');
   addCharacters(right, '67890yuiophjkl');
   addKey(right, 'Enter', 'Enter', 'Enter', 'word enter');
@@ -258,6 +258,12 @@ const Controller = (() => {
     else if (line.startsWith('[FAILED]')) setMoment('failed');
   }
 
+  // On the login screen, say what Tab does there
+  function onLoginForm(form) {
+    tabKey.textContent = !form ? 'Tab' : form.passwordActive ? '↑ Username' : '↓ Password';
+    tabKey.classList.toggle('next-field', !!form && !form.passwordActive);
+  }
+
   setMoment('driving');
   try { on = localStorage.getItem(PREFERENCE) === 'on'; } catch { /* storage blocked */ }
   update();
@@ -266,6 +272,8 @@ const Controller = (() => {
     get on() { return on; },
     setOn,
     onGameLog,
+    onLoginForm,
+    tap(code, key) { press(code, key); release(code); },
     show() { root.hidden = false; },
     hide() { releaseAll(); root.hidden = true; },
     // Keeps the top bar off the picture when the picture doesn't fill the screen

@@ -14,7 +14,7 @@
   canvas { display: block; outline: none; }
   #panel { box-sizing: border-box; max-width: 30rem; padding: 1.5rem; text-align: center; z-index: 1; }
   #panel[hidden], canvas[hidden], button[hidden] { display: none; }
-  canvas.at-top { align-self: start; }
+  canvas.at-top { align-self: start; transform-origin: top; }
   h1 { margin: 0 0 .5rem; font-size: 1.6rem; letter-spacing: .02em; text-wrap: balance; }
   p { margin: 0 0 1rem; color: #bec6de; }
   progress { width: 100%; height: 6px; accent-color: #f73698; }
@@ -65,6 +65,8 @@
     return { width, height, ratio: Math.min(2, Math.max(1, shown)) };
   }
 
+  let loginForm = null; // { x, y, passwordActive } while the login screen is shown
+
   function fitCanvas() {
     const { width, height } = Module.gameView;
     const scale = Math.min(innerWidth / width, innerHeight / height);
@@ -73,7 +75,17 @@
     // Held upright, the picture moves to the top to leave room for the controller
     const atTop = Controller.on && innerHeight > innerWidth;
     canvas.classList.toggle('at-top', atTop);
-    Controller.setTop(atTop ? height * scale : 0);
+
+    // The login form is a small box in the middle of a large picture: on a phone,
+    // zoom in on it (540 x 500 game pixels) as far as the controller leaves room
+    let zoom = 1;
+    if (loginForm && touchOnly && Controller.on) {
+      const room = atTop ? innerWidth / 560 : Math.min(innerHeight / 520, (innerWidth * 0.4 - 30) / 540);
+      zoom = Math.max(1, room / scale);
+    }
+    const cropTop = atTop && zoom > 1 ? Math.max(0, height / 2 - 260) * scale * zoom : 0;
+    canvas.style.transform = zoom > 1 ? `translateY(${-cropTop}px) scale(${zoom})` : '';
+    Controller.setTop(!atTop ? 0 : zoom > 1 ? 520 * scale * zoom : height * scale);
   }
 
   // Accounts live in the game's users.txt. A web page can't keep files, so a
@@ -97,6 +109,21 @@
     try { localStorage.setItem(SAVE_KEY, text); savedUsers = text; } catch { /* storage blocked: progress lasts until the tab closes */ }
   }
 
+  // Tapping a login field selects it, and tapping the button signs in. The game
+  // only knows Tab and Enter, so those are what it gets. Positions are in game
+  // pixels from the PASSWORD label; the areas are generous for small screens.
+  function tapLoginForm(event) {
+    if (!loginForm) return;
+    const box = canvas.getBoundingClientRect();
+    const scale = Module.gameView.width / box.width;
+    const x = (event.clientX - box.x) * scale - loginForm.x;
+    const y = (event.clientY - box.y) * scale - loginForm.y;
+    if (x < -40 || x > 440) return;
+    if (y >= -100 && y < -8) { if (loginForm.passwordActive) Controller.tap('Tab', 'Tab'); }
+    else if (y >= -8 && y < 88) { if (!loginForm.passwordActive) Controller.tap('Tab', 'Tab'); }
+    else if (y >= 98 && y < 170) Controller.tap('Enter', 'Enter');
+  }
+
   // F12 writes a PNG into the game folder; hand new ones to the player.
   function downloadScreenshots() {
     for (const name of FS.readdir('/game')) {
@@ -114,6 +141,7 @@
   var Module = {
     canvas,
     noInitialRun: true,
+    onLoginForm(form) { loginForm = form; Controller.onLoginForm(form); fitCanvas(); },
     print(text) { console.log(text); Controller.onGameLog(text); },
     printErr: (text) => console.warn(text),
     onRuntimeInitialized() {
@@ -129,6 +157,7 @@
       addEventListener('resize', fitCanvas);
       addEventListener('controllerchange', fitCanvas);
       canvas.addEventListener('pointerdown', () => canvas.focus());
+      canvas.addEventListener('click', tapLoginForm);
       panel.hidden = true;
       canvas.hidden = false;
       Controller.show();
