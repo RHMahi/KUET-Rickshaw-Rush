@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KUET Rickshaw Rush</title>
+<meta name="description" content="Drive a rickshaw around the KUET campus: pick up passengers, beat the clock and upgrade your ride. Plays in the browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23070913'/%3E%3Cpath d='M6 15a9 9 0 0 1 14-6v7H6z' fill='%23f73698'/%3E%3Ccircle cx='10' cy='22' r='4' fill='none' stroke='%2300e5ff' stroke-width='2'/%3E%3Ccircle cx='24' cy='22' r='4' fill='none' stroke='%2300e5ff' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; height: 100%; background: #070913; overflow: hidden; }
+  body { display: grid; place-items: center; color: #f6e0fc; font: 16px/1.5 system-ui, sans-serif; }
+  canvas, #panel { grid-area: 1 / 1; }
+  canvas { display: block; outline: none; }
+  #panel { box-sizing: border-box; max-width: 30rem; padding: 1.5rem; text-align: center; z-index: 1; }
+  #panel[hidden], canvas[hidden] { display: none; }
+  h1 { margin: 0 0 .5rem; font-size: 1.6rem; letter-spacing: .02em; text-wrap: balance; }
+  p { margin: 0 0 1rem; color: #bec6de; }
+  progress { width: 100%; height: 6px; accent-color: #f73698; }
+  button { padding: .7rem 1.6rem; border: 0; border-radius: 4px; background: #f73698; color: #190311; font: inherit; font-weight: 700; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #00e5ff; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" hidden></canvas>
+<main id="panel" aria-live="polite">
+  <h1>KUET Rickshaw Rush</h1>
+  <p id="message">Loading the campus…</p>
+  <progress id="progress" aria-label="Loading"></progress>
+  <button id="action" type="button" hidden></button>
+</main>
+<script>
+  const canvas = document.getElementById('canvas');
+  const panel = document.getElementById('panel');
+
+  function showPanel(text, buttonLabel, onClick) {
+    document.getElementById('message').textContent = text;
+    document.getElementById('progress').hidden = true;
+    const button = document.getElementById('action');
+    button.hidden = !buttonLabel;
+    if (buttonLabel) {
+      button.textContent = buttonLabel;
+      button.onclick = onClick;
+    }
+    canvas.hidden = true;
+    panel.hidden = false;
+    if (buttonLabel) button.focus();
+  }
+
+  // The menus are laid out for a large window (the mission builder needs about
+  // 1900 x 1000), so smaller browser windows show the same picture scaled down.
+  function chooseView() {
+    const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1);
+    const grow = Math.max(1, 1900 / w, 1000 / h);
+    const width = Math.round(Math.min(w * grow, 2560));
+    const height = Math.round(Math.min(h * grow, 1600));
+    const shown = Math.min(w / width, h / height) * (devicePixelRatio || 1);
+    return { width, height, ratio: Math.min(2, Math.max(1, shown)) };
+  }
+
+  function fitCanvas() {
+    const { width, height } = Module.gameView;
+    const scale = Math.min(innerWidth / width, innerHeight / height);
+    canvas.style.width = `${width * scale}px`;
+    canvas.style.height = `${height * scale}px`;
+  }
+
+  // Accounts live in the game's users.txt. A web page can't keep files, so a
+  // copy is stored in this browser and put back the next time the game opens.
+  const SAVE_KEY = 'kuet-rickshaw-rush/users.txt';
+  const USERS_FILE = '/game/users.txt';
+  let savedUsers = null;
+
+  function readStorage() {
+    try { return localStorage.getItem(SAVE_KEY); } catch { return null; }
+  }
+  function restoreUsers(text) {
+    if (!text) return;
+    FS.writeFile(USERS_FILE, text);
+    savedUsers = text;
+  }
+  function storeUsers() {
+    if (!FS.readdir('/game').includes('users.txt')) return;
+    const text = FS.readFile(USERS_FILE, { encoding: 'utf8' });
+    if (text === savedUsers) return;
+    try { localStorage.setItem(SAVE_KEY, text); savedUsers = text; } catch { /* storage blocked: progress lasts until the tab closes */ }
+  }
+
+  // F12 writes a PNG into the game folder; hand new ones to the player.
+  function downloadScreenshots() {
+    for (const name of FS.readdir('/game')) {
+      if (!/^kuet_rickshaw_shot_\d+\.png$/.test(name) || downloadScreenshots.done.has(name)) continue;
+      downloadScreenshots.done.add(name);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([FS.readFile(`/game/${name}`)], { type: 'image/png' }));
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    }
+  }
+  downloadScreenshots.done = new Set();
+
+  var Module = {
+    canvas,
+    noInitialRun: true,
+    print: (text) => console.log(text),
+    printErr: (text) => console.warn(text),
+    onRuntimeInitialized() {
+      FS.chdir('/game');
+      restoreUsers(readStorage());
+      setInterval(() => { storeUsers(); downloadScreenshots(); }, 500);
+      addEventListener('pagehide', storeUsers);
+      // Another tab saved: pick up its accounts instead of overwriting them
+      addEventListener('storage', (e) => { if (e.key === SAVE_KEY) restoreUsers(e.newValue); });
+
+      Module.gameView = chooseView();
+      fitCanvas();
+      addEventListener('resize', fitCanvas);
+      canvas.addEventListener('pointerdown', () => canvas.focus());
+      panel.hidden = true;
+      canvas.hidden = false;
+      canvas.focus();
+      callMain([]);
+    },
+    onExit() {
+      storeUsers();
+      Module.gameAudio?.shutdown();
+      showPanel('You closed the game. Your progress is saved in this browser.', 'Play again', () => location.reload());
+    },
+    onAbort() {
+      Module.gameAudio?.shutdown();
+      showPanel('The game stopped unexpectedly. It needs a recent browser with WebGL 2.', 'Reload', () => location.reload());
+    },
+  };
+
+  function loadGame() {
+    const script = document.createElement('script');
+    script.src = 'game.js';
+    script.onerror = () => showPanel('The game could not be downloaded. Check your connection.', 'Try again', () => location.reload());
+    document.body.append(script);
+  }
+
+  // Phones and tablets have no keys to drive with
+  if (matchMedia('(hover: none) and (pointer: coarse)').matches)
+    showPanel('This game is played with a keyboard. Open it on a computer, or connect a keyboard first.', 'Start anyway', () => {
+      document.getElementById('action').hidden = true;
+      document.getElementById('message').textContent = 'Loading the campus…';
+      loadGame();
+    });
+  else loadGame();
+</script>
+</body>
+</html>
