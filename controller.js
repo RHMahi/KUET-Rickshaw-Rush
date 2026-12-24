@@ -39,7 +39,8 @@ const Controller = (() => {
   const toggle = find('#controls-toggle');
   const padSwitch = find('#controls-pad');
   let on = false;
-  let pad = 'typing';
+  let screen = 'Login';
+  let pad = 'typing'; // typing, drive or none
   let shift = false;
 
   // ---- Key events ----
@@ -107,7 +108,7 @@ const Controller = (() => {
     time: addKey(actions, 'Day/night', 'KeyU', 'u'),
     menu: addKey(actions, 'Dashboard', 'KeyB', 'b', 'wide'),
     quit: addKey(actions, 'Quit', 'KeyQ', 'q', 'wide'),
-    exit: addKey(actions, 'Exit', 'Escape', 'Escape'),
+    exit: addKey(actions, 'Dashboard', 'Escape', 'Escape', 'wide'),
     next: addKey(actions, 'Next', 'Enter', 'Enter'),
     repair: addKey(actions, 'Repair', 'KeyR', 'r'),
     turbo: addKey(actions, 'Turbo', 'KeyT', 't'),
@@ -189,7 +190,7 @@ const Controller = (() => {
   left.append(shiftKey);
   addCharacters(left, 'zxcv');
   addKey(left, 'Esc', 'Escape', 'Escape', 'word');
-  const tabKey = addKey(left, 'Tab', 'Tab', 'Tab', 'word tab');
+  addKey(left, 'Tab', 'Tab', 'Tab', 'word tab');
   addKey(left, 'Space', 'Space', ' ', 'word space');
   addCharacters(right, '67890yuiophjkl');
   addKey(right, 'Enter', 'Enter', 'Enter', 'word enter');
@@ -204,17 +205,21 @@ const Controller = (() => {
   }
   function update() {
     root.classList.toggle('on', on);
+    root.dataset.screen = screen;
     toggle.setAttribute('aria-pressed', on);
     toggle.lastElementChild.textContent = on ? 'Hide' : 'Controller';
     toggle.setAttribute('aria-label', on ? 'Hide the on-screen controller' : 'Show the on-screen controller');
-    padSwitch.hidden = !on;
+    padSwitch.hidden = !on || screen !== 'Mission';
     padSwitch.textContent = pad === 'drive' ? 'Keyboard' : 'Drive';
     find('.drive').hidden = !on || pad !== 'drive';
     find('.typing').hidden = !on || pad !== 'typing';
     dispatchEvent(new Event('controllerchange'));
   }
+  // The login needs typing and a mission needs driving; the other menus are tapped
+  function homePad() {
+    return screen === 'Login' ? 'typing' : screen === 'Mission' ? 'drive' : 'none';
+  }
   function showPad(name) {
-    if (pad === name) return;
     releaseAll();
     pad = name;
     update();
@@ -227,11 +232,13 @@ const Controller = (() => {
   }
   // Only offer what the current moment can use, and light up the way forward
   function setMoment(moment) {
-    const ended = moment === 'failed' || moment === 'finished';
     const paused = moment === 'paused';
+    const ended = moment === 'failed' || moment === 'complete' || moment === 'finished';
     action.menu.hidden = action.quit.hidden = !paused;
-    action.repair.hidden = action.turbo.hidden = paused;
-    action.next.hidden = paused || ended;
+    action.repair.hidden = moment !== 'driving' && moment !== 'failed';
+    action.turbo.hidden = action.pickUp.hidden = action.boost.hidden = moment !== 'driving';
+    action.pause.hidden = action.help.hidden = action.time.hidden = ended;
+    action.next.hidden = moment !== 'complete';
     action.exit.hidden = !ended;
     action.pause.textContent = paused ? 'Resume' : 'Pause';
     action.repair.textContent = moment === 'failed' ? 'Retry' : 'Repair';
@@ -242,26 +249,21 @@ const Controller = (() => {
 
   toggle.addEventListener('click', () => { setOn(!on); document.getElementById('canvas').focus(); });
   padSwitch.addEventListener('click', () => { showPad(pad === 'drive' ? 'typing' : 'drive'); document.getElementById('canvas').focus(); });
-  action.repair.addEventListener('pointerdown', () => setMoment('driving'));
   root.addEventListener('contextmenu', (event) => event.preventDefault());
   addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', releaseAll);
 
   // The game reports what happens on its console; use that to show the right keys
   function onGameLog(line) {
-    if (/^\[MISSION\]|^\[CUSTOM\] Custom mission started/.test(line)) { setMoment('driving'); showPad('drive'); }
+    if (/^\[MISSION\]|^\[CUSTOM\]|^\[PAUSE\] Game resumed/.test(line)) setMoment('driving');
     else if (line.startsWith('[PAUSE] Game paused')) setMoment('paused');
-    else if (line.startsWith('[PAUSE] Game resumed')) setMoment('driving');
-    else if (line.startsWith('[MENU] Back at Dashboard')) { setMoment('driving'); showPad('typing'); }
-    else if (line.startsWith('[COMPLETE] Mission 5') || line.startsWith('[GAME] All missions')) setMoment('finished');
+    else if (/^\[COMPLETE\] (Mission 5|Custom)|^\[GAME\] All missions/.test(line)) setMoment('finished');
     else if (line.startsWith('[COMPLETE]')) setMoment('complete');
     else if (line.startsWith('[FAILED]')) setMoment('failed');
   }
-
-  // On the login screen, say what Tab does there
-  function onLoginForm(form) {
-    tabKey.textContent = !form ? 'Tab' : form.passwordActive ? '↑ Username' : '↓ Password';
-    tabKey.classList.toggle('next-field', !!form && !form.passwordActive);
+  function onScreen(name) {
+    screen = name;
+    showPad(homePad());
   }
 
   setMoment('driving');
@@ -272,8 +274,13 @@ const Controller = (() => {
     get on() { return on; },
     setOn,
     onGameLog,
-    onLoginForm,
-    tap(code, key) { press(code, key); release(code); },
+    onScreen,
+    // Held upright, menus stay above the top bar and the keyboard
+    heightBelow() {
+      if (!on || innerHeight <= innerWidth) return 0;
+      const keys = find('.typing').hidden ? 0 : left.offsetHeight;
+      return 56 + keys + (keys ? 10 : 0);
+    },
     show() { root.hidden = false; },
     hide() { releaseAll(); root.hidden = true; },
     // Keeps the top bar off the picture when the picture doesn't fill the screen

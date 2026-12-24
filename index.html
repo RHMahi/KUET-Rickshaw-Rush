@@ -11,10 +11,13 @@
   html, body { margin: 0; height: 100%; background: #070913; overflow: hidden; overscroll-behavior: none; }
   body { display: grid; place-items: center; color: #f6e0fc; font: 16px/1.5 system-ui, sans-serif; }
   canvas, #panel { grid-area: 1 / 1; }
-  canvas { display: block; outline: none; }
+  canvas { display: block; outline: none; touch-action: none; }
   #panel { box-sizing: border-box; max-width: 30rem; padding: 1.5rem; text-align: center; z-index: 1; }
   #panel[hidden], canvas[hidden], button[hidden] { display: none; }
-  canvas.at-top { align-self: start; transform-origin: top; }
+  canvas.at-top { align-self: start; }
+  #note { position: fixed; top: var(--picture-bottom); left: 10px; right: 10px; margin: 0; font-size: 13px; line-height: 26px; text-align: center; }
+  #note[hidden] { display: none; }
+  @media (orientation: portrait) { #controls.on ~ #note { right: 110px; line-height: 1.35; padding-top: 10px; text-align: left; } }
   h1 { margin: 0 0 .5rem; font-size: 1.6rem; letter-spacing: .02em; text-wrap: balance; }
   p { margin: 0 0 1rem; color: #bec6de; }
   progress { width: 100%; height: 6px; accent-color: #f73698; }
@@ -33,9 +36,11 @@
   <button id="other" type="button" hidden></button>
 </main>
 <script src="controller.js"></script>
+<p id="note" hidden>Your account is saved only in this browser.</p>
 <script>
   const canvas = document.getElementById('canvas');
   const panel = document.getElementById('panel');
+  const note = document.getElementById('note');
   const touchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches;
 
   function showPanel(text, buttonLabel, onClick) {
@@ -47,15 +52,19 @@
       button.textContent = buttonLabel;
       button.onclick = onClick;
     }
-    canvas.hidden = true;
+    canvas.hidden = note.hidden = true;
     Controller.hide();
     panel.hidden = false;
     if (buttonLabel) button.focus();
   }
 
-  // The menus are laid out for a large window (the mission builder needs about
-  // 1900 x 1000), so smaller browser windows show the same picture scaled down.
-  function chooseView() {
+  // ---- Size of the game's window ----
+
+  let screen = 'Login'; // the game says which one it shows: Login, Dashboard, Garage, Builder or Mission
+
+  // Missions are laid out for a window of about 1900 x 1000, which smaller
+  // screens show scaled down. The game fixes this size when it starts.
+  function missionView() {
     let w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1);
     if (touchOnly) [w, h] = [Math.max(w, h), Math.min(w, h)]; // phones are played sideways
     const grow = Math.max(1, 1900 / w, 1000 / h);
@@ -65,27 +74,47 @@
     return { width, height, ratio: Math.min(2, Math.max(1, shown)) };
   }
 
-  let loginForm = null; // { x, y, passwordActive } while the login screen is shown
+  // Menus fit themselves to any window, so they get all the room there is
+  function menuView() {
+    const width = Math.max(innerWidth, 1);
+    const below = Controller.heightBelow() + (note.hidden || Controller.heightBelow() ? 0 : 26);
+    const height = Math.max(innerHeight - below, 1);
+    const shrink = Math.max(1, width / 2560, height / 1600);
+    return {
+      width: Math.round(width / shrink),
+      height: Math.round(height / shrink),
+      ratio: Math.min(3, Math.max(1, (devicePixelRatio || 1) * shrink)),
+    };
+  }
 
-  function fitCanvas() {
+  let startView = null;
+
+  // The game resizes its window before the next frame, then calls placeCanvas
+  function fitGame() {
+    note.hidden = screen !== 'Login';
+    const view = screen === 'Mission' ? startView : menuView();
+    const old = Module.gameView;
+    Module.gameView = view;
+    if (view.width === old.width && view.height === old.height && view.ratio === old.ratio) placeCanvas();
+  }
+
+  function placeCanvas() {
     const { width, height } = Module.gameView;
-    const scale = Math.min(innerWidth / width, innerHeight / height);
-    canvas.style.width = `${width * scale}px`;
-    canvas.style.height = `${height * scale}px`;
-    // Held upright, the picture moves to the top to leave room for the controller
-    const atTop = Controller.on && innerHeight > innerWidth;
-    canvas.classList.toggle('at-top', atTop);
-
-    // The login form is a small box in the middle of a large picture: on a phone,
-    // zoom in on it (540 x 500 game pixels) as far as the controller leaves room
-    let zoom = 1;
-    if (loginForm && touchOnly && Controller.on) {
-      const room = atTop ? innerWidth / 560 : Math.min(innerHeight / 520, (innerWidth * 0.4 - 30) / 540);
-      zoom = Math.max(1, room / scale);
+    const upright = innerHeight > innerWidth;
+    let shownHeight;
+    if (screen === 'Mission') {
+      const scale = Math.min(innerWidth / width, innerHeight / height);
+      canvas.style.width = `${width * scale}px`;
+      canvas.style.height = `${shownHeight = height * scale}px`;
+      // Held upright, the picture moves to the top to leave room for the controller
+      canvas.classList.toggle('at-top', Controller.on && upright);
+    } else {
+      canvas.style.width = `${innerWidth}px`;
+      canvas.style.height = `${shownHeight = innerWidth * height / width}px`;
+      canvas.classList.add('at-top');
     }
-    const cropTop = atTop && zoom > 1 ? Math.max(0, height / 2 - 260) * scale * zoom : 0;
-    canvas.style.transform = zoom > 1 ? `translateY(${-cropTop}px) scale(${zoom})` : '';
-    Controller.setTop(!atTop ? 0 : zoom > 1 ? 520 * scale * zoom : height * scale);
+    document.body.style.setProperty('--picture-bottom', `${shownHeight}px`);
+    Controller.setTop(Controller.on && upright ? shownHeight : 0);
   }
 
   // Accounts live in the game's users.txt. A web page can't keep files, so a
@@ -109,21 +138,6 @@
     try { localStorage.setItem(SAVE_KEY, text); savedUsers = text; } catch { /* storage blocked: progress lasts until the tab closes */ }
   }
 
-  // Tapping a login field selects it, and tapping the button signs in. The game
-  // only knows Tab and Enter, so those are what it gets. Positions are in game
-  // pixels from the PASSWORD label; the areas are generous for small screens.
-  function tapLoginForm(event) {
-    if (!loginForm) return;
-    const box = canvas.getBoundingClientRect();
-    const scale = Module.gameView.width / box.width;
-    const x = (event.clientX - box.x) * scale - loginForm.x;
-    const y = (event.clientY - box.y) * scale - loginForm.y;
-    if (x < -40 || x > 440) return;
-    if (y >= -100 && y < -8) { if (loginForm.passwordActive) Controller.tap('Tab', 'Tab'); }
-    else if (y >= -8 && y < 88) { if (!loginForm.passwordActive) Controller.tap('Tab', 'Tab'); }
-    else if (y >= 98 && y < 170) Controller.tap('Enter', 'Enter');
-  }
-
   // F12 writes a PNG into the game folder; hand new ones to the player.
   function downloadScreenshots() {
     for (const name of FS.readdir('/game')) {
@@ -141,8 +155,15 @@
   var Module = {
     canvas,
     noInitialRun: true,
-    onLoginForm(form) { loginForm = form; Controller.onLoginForm(form); fitCanvas(); },
-    print(text) { console.log(text); Controller.onGameLog(text); },
+    placeCanvas,
+    print(text) {
+      console.log(text);
+      Controller.onGameLog(text);
+      if (!text.startsWith('[SCREEN] ')) return;
+      screen = text.slice(9);
+      Controller.onScreen(screen);
+      fitGame();
+    },
     printErr: (text) => console.warn(text),
     onRuntimeInitialized() {
       FS.chdir('/game');
@@ -152,17 +173,16 @@
       // Another tab saved: pick up its accounts instead of overwriting them
       addEventListener('storage', (e) => { if (e.key === SAVE_KEY) restoreUsers(e.newValue); });
 
-      Module.gameView = chooseView();
-      fitCanvas();
-      addEventListener('resize', fitCanvas);
-      addEventListener('controllerchange', fitCanvas);
+      Module.gameView = startView = missionView();
       canvas.addEventListener('pointerdown', () => canvas.focus());
-      canvas.addEventListener('click', tapLoginForm);
       panel.hidden = true;
       canvas.hidden = false;
       Controller.show();
       canvas.focus();
-      callMain([]);
+      callMain([]);  // comes back after the first frame
+      fitGame();
+      addEventListener('resize', fitGame);
+      addEventListener('controllerchange', fitGame);
     },
     onExit() {
       storeUsers();
