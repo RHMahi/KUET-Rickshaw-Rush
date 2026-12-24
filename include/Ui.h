@@ -63,11 +63,6 @@ namespace KUET {
         // the menu at its normal size; smaller ones shrink it until all of it fits.
         sf::View fitView(sf::Vector2u window, sf::Vector2f needed);
 
-        // How far fitView may enlarge a menu to fill the window (1 = never). The
-        // browser version shows the whole picture scaled down and uses this to
-        // keep the menus readable.
-        void setMaxZoom(float zoom);
-
         // ---- Drawing ----
 
         void drawBackground(sf::RenderWindow& window, float anim = 0.f);

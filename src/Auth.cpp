@@ -236,7 +236,8 @@ namespace KUET {
         }
 
         void drawBackButton(sf::RenderWindow& window, Hotspots& spots, int id, const sf::Font& font) {
-            button(window, spots, id, sf::Vector2f(20.f, 26.f), sf::Vector2f(120.f, 42.f), "<  BACK", font,
+            spots.add(id, sf::FloatRect(sf::Vector2f(0.f, 0.f), sf::Vector2f(170.f, 100.f)));
+            button(window, spots, id, sf::Vector2f(20.f, 22.f), sf::Vector2f(130.f, 60.f), "<  BACK", font,
                    sf::Color(44, 58, 92));
         }
 
@@ -558,7 +559,8 @@ namespace KUET {
         const sf::FloatRect pill = drawStatusPill(window, font, "Logged in: " + unameStr,
                                                   sf::Color(95, 233, 168), 18.f, 16.f, false);
         const sf::FloatRect out(sf::Vector2f(pill.position.x + pill.size.x + 10.f, 16.f), sf::Vector2f(92.f, 28.f));
-        spots.add(LogOut, out);
+        // Easy to hit with a finger: the space around the button counts too
+        spots.add(LogOut, sf::FloatRect(sf::Vector2f(out.position.x - 5.f, 0.f), sf::Vector2f(out.size.x + 20.f, 58.f)));
         sf::RectangleShape outBox(out.size);
         outBox.setPosition(out.position);
         outBox.setFillColor(sf::Color(10, 16, 28, 215));
@@ -952,46 +954,58 @@ namespace KUET {
             window.draw(dt);
         }
 
-        // Right-hand control panel
-        const float panelX = cx + 640.f, panelMid = panelX + 150.f;
-        drawNeonPanel(window, sf::Vector2f(panelX, 105.f), sf::Vector2f(300.f, 500.f), UIPalette::NeonGold);
+        // Right-hand control panel, with controls large enough for a phone
+        const float panelX = cx + 620.f, panelW = 320.f, panelMid = panelX + panelW / 2.f;
+        const float left = panelX + 20.f, inner = panelW - 40.f;
+        drawNeonPanel(window, sf::Vector2f(panelX, 105.f), sf::Vector2f(panelW, 850.f), UIPalette::NeonGold);
 
         auto line = [&](const string& text, unsigned int size, sf::Color color, float y) {
             sf::Text t(font, text, size);
             t.setFillColor(color);
-            t.setPosition(sf::Vector2f(panelX + 20.f, y));
+            t.setPosition(sf::Vector2f(left, y));
             window.draw(t);
         };
         const sf::Color plain(235, 240, 250);
-        line("STEP 1:  Pick a PICKUP point", 15, pickupSet ? sf::Color(60, 220, 90) : plain, 125.f);
-        line("STEP 2:  Pick a DESTINATION", 15, destSet ? sf::Color(255, 200, 0) : plain, 152.f);
+        line("1.  Pick a PICKUP point", 21, pickupSet ? sf::Color(60, 220, 90) : plain, 130.f);
+        line("2.  Pick a DESTINATION", 21, destSet ? sf::Color(255, 200, 0) : plain, 170.f);
 
         // What to do next, or what went wrong
-        if (warningTimer > 0.f) line(warning, 14, sf::Color(255, 120, 160), 186.f);
+        if (warningTimer > 0.f) line(warning, 18, sf::Color(255, 120, 160), 220.f);
         else line(!pickupSet ? "Click the map to set the pickup." :
                   !destSet   ? "Now click the destination." :
-                               "Ready! Click again to move it.", 14, UIPalette::NeonCyan2, 186.f);
+                               "Ready! Click again to move it.", 18, UIPalette::NeonCyan2, 220.f);
 
         // Fare and time with - and + buttons
-        auto stepper = [&](Button down, Button up, const string& text, sf::Color color, float y) {
+        auto stepper = [&](Button down, Button up, const string& label, const string& value, sf::Color color, float y) {
             const sf::Color base(44, 58, 92);
-            button(window, spots, down, sf::Vector2f(panelX + 20.f, y), sf::Vector2f(44.f, 40.f), "-", font, base);
-            button(window, spots, up, sf::Vector2f(panelX + 236.f, y), sf::Vector2f(44.f, 40.f), "+", font, base);
-            drawCentered(window, font, text, 19, color, panelMid, y + 20.f, true);
+            const sf::Vector2f size(64.f, 64.f);
+            button(window, spots, down, sf::Vector2f(left, y), size, "-", font, base);
+            button(window, spots, up, sf::Vector2f(left + inner - size.x, y), size, "+", font, base);
+            drawCentered(window, font, label, 14, UIPalette::TextSub, panelMid, y + 14.f);
+            drawCentered(window, font, value, 24, color, panelMid, y + 42.f, true);
         };
-        stepper(FareDown, FareUp, "FARE: " + std::to_string(fare) + " TK", UIPalette::NeonPink, 224.f);
-        stepper(TimeDown, TimeUp, "TIME: " + std::to_string((int)timeLimit) + " s", UIPalette::NeonCyan2, 282.f);
+        stepper(FareDown, FareUp, "FARE", std::to_string(fare) + " TK", UIPalette::NeonPink, 274.f);
+        stepper(TimeDown, TimeUp, "TIME LIMIT", std::to_string((int)timeLimit) + " s", UIPalette::NeonCyan2, 360.f);
 
         const bool ready = pickupSet && destSet;
-        button(window, spots, Start, sf::Vector2f(panelX + 20.f, 346.f), sf::Vector2f(260.f, 52.f), "START RIDE",
+        button(window, spots, Start, sf::Vector2f(left, 458.f), sf::Vector2f(inner, 84.f), "START RIDE",
                font, ready ? UIPalette::NeonPink : ButtonOff, ready ? animTimer : 0.f);
-        button(window, spots, Reset, sf::Vector2f(panelX + 20.f, 414.f), sf::Vector2f(260.f, 40.f), "RESET POINTS",
+        button(window, spots, Reset, sf::Vector2f(left, 564.f), sf::Vector2f(inner, 64.f), "RESET POINTS",
                font, pickupSet ? sf::Color(44, 58, 92) : ButtonOff);
 
-        line("Keys\n"
-             "WASD / Arrows  move     SPACE  set\n"
-             "- +  fare     [ ]  time\n"
-             "ENTER  start     BACKSPACE  reset", 13, sf::Color(190, 205, 225), 476.f);
+        const sf::Color keyColor(190, 205, 225);
+        const char* keys[][2] = {{"WASD / Arrows", "move"}, {"Space", "set a point"}, {"-  +", "fare"},
+                                 {"[  ]", "time"}, {"Enter", "start"}, {"Backspace", "reset"}};
+        float keyY = 680.f;
+        line("KEYBOARD", 16, UIPalette::NeonGold, keyY);
+        for (const auto& k : keys) {
+            keyY += 30.f;
+            line(k[0], 17, keyColor, keyY);
+            sf::Text action(font, k[1], 17);
+            action.setFillColor(keyColor);
+            action.setPosition(sf::Vector2f(left + 150.f, keyY));
+            window.draw(action);
+        }
 
         // Footer
         sf::Text foot(font, "ESC / C  to return to Dashboard", 13);
@@ -1141,29 +1155,32 @@ namespace KUET {
             {"4", "Permanent Turbo","Boost unlocked (1-time)", u.getTurboUpgrade(), UIPalette::NeonPink2, sf::Color(190, 40, 188), 4}
         };
 
-        const float cardW = 420.f, cardH = 120.f;
-        float startY = 150.f;
+        // Two cards in a row, so the garage also fits a phone held sideways
+        const float cardW = 450.f, cardH = 124.f, gap = 20.f;
+        const float startY = 136.f;
+        const float paintY = startY + 2 * (cardH + gap);
         for (int i = 0; i < 4; ++i) {
-            float y = startY + i * (cardH + 12.f);
+            const float x = cx - cardW - gap / 2.f + (i % 2) * (cardW + gap);
+            const float y = startY + (i / 2) * (cardH + gap);
             bool hover = (selected == opts[i].id);
-            drawNeonCard(window, sf::Vector2f(cx - cardW / 2.f, y), sf::Vector2f(cardW, cardH),
+            drawNeonCard(window, sf::Vector2f(x, y), sf::Vector2f(cardW, cardH),
                          hover ? opts[i].col : sf::Color(70, 80, 100));
 
             sf::Text knum(font, opts[i].key, 22);
             knum.setStyle(sf::Text::Bold);
             knum.setFillColor(hover ? opts[i].col : UIPalette::TextSub);
-            knum.setPosition(sf::Vector2f(cx - cardW / 2.f + 18.f, y + 18.f));
+            knum.setPosition(sf::Vector2f(x + 18.f, y + 18.f));
             window.draw(knum);
 
             sf::Text nm(font, opts[i].name, 22);
             nm.setStyle(sf::Text::Bold);
             nm.setFillColor(opts[i].col);
-            nm.setPosition(sf::Vector2f(cx - cardW / 2.f + 50.f, y + 14.f));
+            nm.setPosition(sf::Vector2f(x + 50.f, y + 14.f));
             window.draw(nm);
 
             sf::Text dc(font, opts[i].desc, 14);
             dc.setFillColor(UIPalette::TextSub);
-            dc.setPosition(sf::Vector2f(cx - cardW / 2.f + 50.f, y + 45.f));
+            dc.setPosition(sf::Vector2f(x + 50.f, y + 45.f));
             window.draw(dc);
 
             // Level reached, and the price on a button
@@ -1171,10 +1188,10 @@ namespace KUET {
             sf::Text levelTxt(font, opts[i].id == 4 ? (cost < 0 ? "UNLOCKED" : "Not unlocked yet")
                                                     : "Level " + std::to_string(opts[i].level) + " / 3", 14);
             levelTxt.setFillColor(cost < 0 ? UIPalette::NeonCyan2 : UIPalette::NeonGold);
-            levelTxt.setPosition(sf::Vector2f(cx - cardW / 2.f + 50.f, y + cardH - 34.f));
+            levelTxt.setPosition(sf::Vector2f(x + 50.f, y + cardH - 34.f));
             window.draw(levelTxt);
 
-            const sf::Vector2f buyPos(cx + cardW / 2.f - 158.f, y + 40.f), buySize(140.f, 44.f);
+            const sf::Vector2f buyPos(x + cardW - 178.f, y + 32.f), buySize(160.f, 60.f);
             if (cost >= 0)
                 button(window, spots, opts[i].id, buyPos, buySize, "BUY  " + std::to_string(cost) + " TK", font,
                        earnings >= cost ? opts[i].buy : ButtonOff);
@@ -1184,12 +1201,12 @@ namespace KUET {
         }
 
         // Paint schemes row
-        drawNeonPanel(window, sf::Vector2f(cx - 460.f, startY + 4 * (cardH + 12.f) + 6.f),
-                      sf::Vector2f(920.f, 120.f), UIPalette::NeonCyan);
+        drawNeonPanel(window, sf::Vector2f(cx - 460.f, paintY),
+                      sf::Vector2f(920.f, 140.f), UIPalette::NeonCyan);
         sf::Text ph(font, "PAINT COLORS   150 TK each  (keys 5-9)", 18);
         ph.setStyle(sf::Text::Bold);
         ph.setFillColor(UIPalette::NeonCyan2);
-        ph.setPosition(sf::Vector2f(cx - 440.f, startY + 4 * (cardH + 12.f) + 16.f));
+        ph.setPosition(sf::Vector2f(cx - 440.f, paintY + 14.f));
         window.draw(ph);
 
         sf::Color paintCols[5] = {
@@ -1201,17 +1218,18 @@ namespace KUET {
         };
         std::string paintNames[5] = {"Yellow", "Blue", "Red", "Gold", "Shadow"};
         if (selected >= FirstPaint && selected != FirstPaint + u.getPaintIndex())
-            button(window, spots, BuyPaint, sf::Vector2f(cx + 200.f, startY + 4 * (cardH + 12.f) + 14.f),
-                   sf::Vector2f(240.f, 34.f), "BUY " + paintNames[selected - FirstPaint] + "  150 TK", font,
+            button(window, spots, BuyPaint, sf::Vector2f(cx + 185.f, paintY + 10.f),
+                   sf::Vector2f(255.f, 42.f), "BUY " + paintNames[selected - FirstPaint] + "  150 TK", font,
                    earnings >= PAINT_COST ? UIPalette::NeonPink : ButtonOff, animTimer);
-        float pY = startY + 4 * (cardH + 12.f) + 60.f;
+        const float pY = paintY + 66.f;
+        const sf::Vector2f chipSize(160.f, 56.f);
         for (int i = 0; i < 5; ++i) {
-            float px = cx - 420.f + i * 175.f;
+            const float px = cx - 440.f + i * 180.f;
             bool sel = (u.getPaintIndex() == i);
-            const sf::FloatRect area(sf::Vector2f(px, pY), sf::Vector2f(140.f, 44.f));
+            const sf::FloatRect area(sf::Vector2f(px, pY), chipSize);
             spots.add(FirstPaint + i, area);
             const bool chosen = selected == FirstPaint + i || spots.contains(area);
-            sf::RectangleShape chip(sf::Vector2f(140.f, 44.f));
+            sf::RectangleShape chip(chipSize);
             chip.setFillColor(paintCols[i]);
             chip.setOutlineThickness(sel || chosen ? 3.f : 1.5f);
             chip.setOutlineColor(chosen ? UIPalette::NeonCyan2 : sel ? sf::Color::White : sf::Color(120, 130, 150));
@@ -1219,18 +1237,18 @@ namespace KUET {
             window.draw(chip);
 
             const sf::Color ink = i == 4 ? sf::Color::White : sf::Color::Black;
-            drawCentered(window, font, std::to_string(5 + i) + " " + paintNames[i], 13, ink, px + 70.f,
-                         pY + (sel ? 15.f : 22.f), true);
-            if (sel) drawCentered(window, font, "IN USE", 10, ink, px + 70.f, pY + 32.f, true);
+            drawCentered(window, font, std::to_string(5 + i) + " " + paintNames[i], 15, ink, px + 80.f,
+                         pY + (sel ? 20.f : 28.f), true);
+            if (sel) drawCentered(window, font, "IN USE", 12, ink, px + 80.f, pY + 40.f, true);
         }
 
         // Footer / status
         if (statusTimer > 0.f) {
-            sf::Text st(font, statusMsg, 15);
+            sf::Text st(font, statusMsg, 17);
             st.setFillColor(UIPalette::NeonCyan2);
             sf::FloatRect stb = st.getLocalBounds();
             st.setOrigin(sf::Vector2f(stb.position.x + stb.size.x / 2.f, stb.position.y + stb.size.y / 2.f));
-            st.setPosition(sf::Vector2f(cx, startY + 4 * (cardH + 12.f) + 160.f));
+            st.setPosition(sf::Vector2f(cx, paintY + 162.f));
             window.draw(st);
         }
 
