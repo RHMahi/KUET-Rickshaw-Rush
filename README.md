@@ -73,7 +73,8 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 - Collisions with buildings and road hazards (potholes, speed breakers); gates, the library and monuments are drivable
 - Garage upgrades saved per account: speed, fuel tank, armor, permanent turbo, 5 paint colours
 - Synthesized engine, wind and UI sounds, plus streaming background music
-- Off-screen compass arrow with live distance to the drop point, and a gold diamond when it's on screen
+- Off-screen compass arrow with live distance to the passenger, then to the drop point, and a gold diamond when the drop point is on screen
+- Every menu works with the mouse as well as the keyboard, and fits small windows
 - Accounts with saved balance, unlocked missions, high score and upgrades; passwords stored as salted Argon2id hashes
 - Pause, help, game-over and mission-complete overlays
 - F12 screenshot capture
@@ -218,8 +219,8 @@ Implemented in `include/Missions.h` (base class `PassengerMission`, which implem
    - `NO_DAMAGE`: fails if any damage was taken since the mission started
    - `FUEL_LIMIT`: fails if remaining fuel is below the threshold, as a percentage of your tank
    - `NO_BOOST`: fails if you boosted (`Left Shift` while driving) at any point since the mission started
-5. **Success:** the fare is added to your balance, the next mission is unlocked, and the mission-complete panel appears; press **Enter** for the next mission
-6. **Failure:** game over panel; press **R** to retry the mission or **Esc** to quit
+5. **Success:** the fare is added to your balance, the next mission is unlocked, and the mission-complete panel appears; click **NEXT MISSION** or press **Enter** to go on, or **DASHBOARD** / **Esc** to go back
+6. **Failure:** game over panel; **RETRY** / **R** plays the mission again, **DASHBOARD** / **Esc** goes back
 
 ### The 5 story missions
 
@@ -231,16 +232,17 @@ Implemented in `include/Missions.h` (base class `PassengerMission`, which implem
 | 4 | Liton (Hall Student) | Shaheed Minar -> Amar Ekushey Hall | 80 TK | 40 s | No Boost |
 | 5 | Gate er Guard | Amar Ekushey Hall -> KUET Main Gate | 150 TK | 70 s | No Damage, Fuel >= 40%, No Boost |
 
-After mission 5, press Esc on the mission-complete panel to exit, or Enter to see the final panel with "Missions Completed: 5 / 5" (Esc exits from there too).
+After mission 5, click DASHBOARD or press Esc on the mission-complete panel to go back to the dashboard, or press Enter to see the final panel with "Missions Completed: 5 / 5" first.
 
-### Custom Mission Builder (`C` on the dashboard)
+### Custom Mission Builder (CUSTOM RIDE or `C` on the dashboard)
 
 - A scaled mini-map shows buildings and roads, with a crosshair cursor
-- **WASD / arrow keys** move the crosshair 15 units per press
-- **Space** sets the pickup point (snapped to the nearest road), then the destination
-- **`-` / `+`** change the fare (20-1000 TK, steps of 20); **`[` / `]`** change the time limit (10-300 s, steps of 5)
-- **Enter** starts the ride; **Esc** or **C** returns to the dashboard
-- Custom rides only have a time limit. They are practice rides: their fare is shown but **not added to your balance**, and they don't unlock missions. After delivering, press Enter to return to the dashboard.
+- **Click the map** to set the pickup point (snapped to the nearest road), then the destination. Another click moves the destination
+- **WASD / arrow keys** move the crosshair 15 units per press, and **Space** sets a point like a click does
+- The destination must be at least 150 units from the pickup point; **RESET POINTS** or **Backspace** starts over
+- The **- / +** buttons or keys change the fare (20-1000 TK, steps of 20); the buttons next to the time or **`[` / `]`** change the time limit (10-300 s, steps of 5)
+- **START RIDE** or **Enter** starts the ride; **BACK**, **Esc** or **C** returns to the dashboard
+- Custom rides only have a time limit. They are practice rides: their fare is shown but **not added to your balance**, and they don't unlock missions. After delivering, click DASHBOARD or press Enter to return to the dashboard.
 
 ---
 
@@ -278,8 +280,8 @@ username passwordHash earnings unlockedMission highScore speed fuel armor turbo 
 | Screen | Purpose |
 |---|---|
 | `LoginScreen` | LOG IN and REGISTER tabs |
-| `DashboardScreen` | Balance, unlocked missions and high score; mission buttons `1-5`, `U`/`G` for the garage, `C` for the mission builder |
-| `UpgradeScreen` | Garage: keys `1-4` buy upgrades, `5-9` buy paint, `Esc`/`Backspace` go back |
+| `DashboardScreen` | Balance, unlocked missions and high score; mission buttons (or `1-5`), GARAGE (`U`/`G`) and CUSTOM RIDE (`C`) |
+| `UpgradeScreen` | Garage: BUY buttons or keys `1-4` for upgrades, colours or keys `5-9` for paint, BACK (`Esc`/`Backspace`) |
 | `CustomMissionScreen` | The mission builder described above |
 | `PlayingScreen` | Marks that a mission is running; the game world and HUD are drawn in `src/main.cpp` |
 
@@ -299,9 +301,10 @@ Implemented in `src/SoundManager.cpp`.
 ## HUD & UI
 
 - **Top-left panel:** mission number, score, fuel bar, hull bar, timer bar (after pickup) and an objective box
+- **Passenger:** until pickup, a gold arrow at the screen edge shows the direction and distance to a passenger who is off screen
 - **Drop point:** a pulsing gold diamond and "DROP POINT" label when on screen; otherwise a gold arrow at the screen edge with direction (N/S/E/W) and distance
-- **Overlays:** pause menu (`P`/`Esc`), help (`H`), mission complete, game over
-- Menus share a neon style (`UIPalette`, `drawNeonPanel`, `drawAnimatedNeonBackground` in `src/Auth.cpp`)
+- **Overlays:** pause menu (`P`/`Esc`), help (`H`), mission complete, game over; their buttons can be clicked
+- Menus share a neon style and their mouse handling (`src/Ui.cpp`)
 - **F12** saves `kuet_rickshaw_shot_NN.png` in the game folder, using the next free number
 
 ---
@@ -355,22 +358,23 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 ## Usage
 
 1. **Launch** the game and log in, or open the **REGISTER** tab to create an account.
-2. On the **Dashboard**, press `1`-`5` for an unlocked story mission, `U`/`G` for the **Garage**, or `C` for the **Custom Mission Builder**.
-3. Drive to the passenger's beacon and press **Space** to pick them up.
+2. On the **Dashboard**, click an unlocked story mission (or press `1`-`5`), **GARAGE** (`U`/`G`) or **CUSTOM RIDE** (`C`).
+3. Follow the gold arrow to the passenger's beacon and press **Space** to pick them up.
 4. Follow the gold diamond or the edge arrow to the drop point before time runs out, while meeting the mission's conditions.
 5. Complete missions to earn TK and unlock the next one, then spend TK in the Garage.
 
 ### Example: building a custom ride
 
-1. On the Dashboard, press **C**.
-2. Move the crosshair with **WASD**/arrows and press **Space** to set the pickup point.
-3. Move again and press **Space** to set the destination.
-4. Adjust the fare with **`-`/`+`** and the time with **`[`/`]`**.
-5. Press **Enter** to start.
+1. On the Dashboard, click **CUSTOM RIDE** or press **C**.
+2. Click the map to set the pickup point, and click again to set the destination. With the keyboard, move the crosshair with **WASD**/arrows and press **Space** for each.
+3. Adjust the fare and the time with the **-** and **+** buttons, or with **`-`/`+`** and **`[`/`]`**.
+4. Click **START RIDE** or press **Enter**.
 
 ---
 
 ## Controls
+
+Menus and panels work with the mouse alone; the keys below do the same.
 
 ### Login
 
@@ -382,13 +386,13 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 | `Backspace` | Delete a character |
 | `Enter` | Next field, then log in or create the account |
 
-Everything on this screen can also be clicked.
+Username and password need the keyboard; everything else can be clicked.
 
 ### Dashboard
 
 | Key | Action |
 |---|---|
-| `1` - `5` | Start an unlocked story mission |
+| `1` - `5` (also on the number pad) | Start an unlocked story mission |
 | `U` / `G` | Open the Garage |
 | `C` | Open the Custom Mission Builder |
 
@@ -400,9 +404,11 @@ To switch accounts, click **LOG OUT** in the top left corner.
 |---|---|
 | `1` / `2` / `3` | Buy the next Speed / Fuel Tank / Armor level |
 | `4` | Buy Permanent Turbo |
-| `5` - `9` | Buy a paint colour |
-| `Up` / `Down` | Move the highlight |
+| `5` - `9` | Buy a paint colour (the one in use is never charged again) |
+| `Up` / `Down`, `Enter` | Move the highlight, buy the highlighted item |
 | `Esc` / `Backspace` | Back to the Dashboard |
+
+With the mouse, click **BUY** on an upgrade. For paint, click a colour and then its **BUY** button.
 
 ### Custom Mission Builder
 
@@ -410,6 +416,7 @@ To switch accounts, click **LOG OUT** in the top left corner.
 |---|---|
 | `W A S D` / arrows | Move the crosshair |
 | `Space` | Set pickup, then destination |
+| `Backspace` | Reset both points |
 | `-` / `+` | Fare down / up |
 | `[` / `]` | Time limit down / up |
 | `Enter` | Start the ride |
@@ -430,6 +437,7 @@ To switch accounts, click **LOG OUT** in the top left corner.
 | `B` | Back to the Dashboard (while paused; resets the run) |
 | `Q` | Quit (while paused) |
 | `Enter` | Continue after a completed mission |
+| `Esc` on a result panel | Back to the Dashboard |
 | `F12` | Save a screenshot |
 
 ---
@@ -444,6 +452,7 @@ Runs the unit tests in `tests/` (doctest). They need no window or GPU and cover:
 
 - Password hashing, unique salts, legacy-account verification and migration
 - The login and register forms, clicks on buttons, and fitting menus to small windows
+- Dashboard, garage and mission builder: locked missions, prices, paint, points, fare and time limits
 - Username rules, including the old "spaces in usernames" account-overwrite problem
 - Atomic saving: backups, failed writes, unreadable or deleted `users.txt`
 - Mission rules: timer, drop radius, No Damage / Fuel / No Boost, the mission table, custom rides

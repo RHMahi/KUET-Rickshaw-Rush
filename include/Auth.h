@@ -137,8 +137,10 @@ namespace KUET {
 
     class DashboardScreen : public ScreenState {
     private:
-        enum Button { LogOut };
+        enum Button { Mission1, Mission5 = Mission1 + 4, LogOut, Garage, CustomRide };
         bool newAccount;
+        int lockedChosen = 0;         // number of the locked mission just chosen, 0 = none
+        float noticeTimer = 0.0f;
         float animTimer = 0.0f;
     public:
         explicit DashboardScreen(bool isNewAccount = false) : newAccount(isNewAccount) {}
@@ -148,8 +150,13 @@ namespace KUET {
         sf::Vector2f neededSize() const override { return sf::Vector2f(900.f, 800.f); }
     };
 
+    // The buttons on the panels over the game (pause, help, results). main.cpp
+    // draws those panels, so it also asks which button was clicked.
+    enum class PanelButton { Resume, Dashboard, Help, Quit, CloseHelp, Next, Retry };
+
     class PlayingScreen : public ScreenState {
     private:
+        int clicked = Ui::Hotspots::None;
         int selectedMission;
         bool isCustom = false;
         float cPickupX = 0, cPickupY = 0, cDestX = 0, cDestY = 0;
@@ -169,6 +176,9 @@ namespace KUET {
         float getCustomDestY() const { return cDestY; }
         int getCustomFare() const { return cFare; }
         float getCustomTime() const { return cTime; }
+        Ui::Hotspots& panelButtons() { return spots; }
+        // Was this button clicked by the event just handled?
+        bool wasClicked(PanelButton button) const { return clicked == static_cast<int>(button); }
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
         const char* name() const override { return "Mission"; }
@@ -177,6 +187,7 @@ namespace KUET {
     // Mission builder: pick a pickup point and a destination on the campus map
     class CustomMissionScreen : public ScreenState {
     private:
+        enum Button { Map, FareDown, FareUp, TimeDown, TimeUp, Start, Reset, Back };
         float cursorX = 1000, cursorY = 750;
         float pickupX = 0, pickupY = 0;
         float destX = 0, destY = 0;
@@ -185,27 +196,38 @@ namespace KUET {
         int fare = 100;
         float timeLimit = 60.0f;
         float animTimer = 0.0f;
-        std::string statusMsg;
-        float statusTimer = 0.0f;
+        sf::Vector2f mapOrigin;       // top left corner of the map as last drawn
+        std::string warning;
+        float warningTimer = 0.0f;
+
+        void setPoint();              // at the crosshair: pickup first, then destination
+        void resetPoints();
+        void changeFare(int amount);
+        void changeTime(float amount);
+        void warn(const std::string& text);
+        ScreenState* startRide();
     public:
-        CustomMissionScreen();
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
         const char* name() const override { return "Builder"; }
-        sf::Vector2f neededSize() const override { return sf::Vector2f(1900.f, 1010.f); }
+        sf::Vector2f neededSize() const override { return sf::Vector2f(1900.f, 1000.f); }
     };
 
     class UpgradeScreen : public ScreenState {
     private:
+        // 1-4 are the upgrades and 5-9 the paint colours, like their keys
+        enum Button { FirstPaint = 5, BuyPaint = 10, Back };
         float animTimer = 0.0f;
         std::string statusMsg;
         float statusTimer = 0.0f;
-        int selected = 0; // hovered option
+        int selected = 0; // highlighted option, 0 = none
+
+        void purchase(int option);
     public:
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
         const char* name() const override { return "Garage"; }
-        sf::Vector2f neededSize() const override { return sf::Vector2f(940.f, 880.f); }
+        sf::Vector2f neededSize() const override { return sf::Vector2f(1240.f, 640.f); }
     };
 }
 
