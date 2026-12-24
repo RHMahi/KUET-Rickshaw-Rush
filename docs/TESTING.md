@@ -12,12 +12,16 @@ Use a **copy** of the game folder (or `make dist`) so your real `users.txt` isn'
 
 ## Accounts
 
-- [ ] New username (e.g. `tester_1`) + password, Enter: "No account ... Press ENTER again to create it." and no account yet
-- [ ] Enter again: "New account created!" and the dashboard greets you
-- [ ] Typo test: type an unknown name, press Enter once, then edit the name: nothing is created
+- [ ] REGISTER tab, new username (e.g. `tester_1`), password twice, CREATE ACCOUNT: the label shows "Signing up...", then "Signed up", and the dashboard says "WELCOME, tester_1"
+- [ ] Two different passwords: "The two passwords are different." and no account
+- [ ] LOG IN tab with an unknown name: "There is no account named ..." and nothing is created; the link (or Enter) opens REGISTER with the name still there
+- [ ] REGISTER with a name that is taken: offers to log in instead
+- [ ] SHOW / HIDE in the password box works
+- [ ] All of this works with the mouse alone (apart from typing) and with the keyboard alone (Tab, Left/Right, Enter)
+- [ ] LOG OUT on the dashboard returns to an empty login form
 - [ ] `users.txt` now has a line starting `tester_1 $argon2id$`; the password text is nowhere in the file
-- [ ] Restart, log in with the right password: works
-- [ ] Wrong password for an existing name: "Invalid username or password." and no new account
+- [ ] Restart, log in with the right password: works, and the dashboard says "WELCOME BACK"
+- [ ] Wrong password for an existing name: "Wrong password. Please try again."
 - [ ] Username with a space or only 2 letters: shows the username rules, no account created
 - [ ] **Old account migration:** with a `users.txt` from the previous release, log in to an old account. Progress (balance, unlocked missions, upgrades) is unchanged, the line now starts with `$argon2id$`, and logging in again still works
 - [ ] After a save, `users.txt.bak` holds the previous version and no `users.txt.tmp` is left behind

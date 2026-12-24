@@ -10,6 +10,7 @@
 #include "../include/Minimap.h"
 #include "../include/Environment.h"
 #include "../include/Auth.h"
+#include "../include/Ui.h"
 #include "../include/SoundManager.h"
 #include "../include/MissionFlow.h"
 using namespace KUET;
@@ -433,6 +434,27 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     bool  helpOpen  = false;     // H help / controls overlay
     bool  backToDashboard = false;
 
+    // Where the mouse was last seen (window pixels), and the pointer shape
+    optional<sf::Vector2i> mousePixel;
+    const auto arrowCursor = sf::Cursor::createFromSystem(sf::Cursor::Type::Arrow);
+    const auto handCursor  = sf::Cursor::createFromSystem(sf::Cursor::Type::Hand);
+    bool handShown = false;
+
+    // The view the current screen is drawn in: menus shrink to fit small windows,
+    // the HUD and the panels over the game keep the window's original size.
+    auto screenView = [&]() {
+        return dynamic_cast<PlayingScreen*>(currentState) ? window.getDefaultView()
+                                                          : Ui::fitView(window.getSize(), currentState->neededSize());
+    };
+    auto showScreen = [&](ScreenState* next) {
+        delete currentState;
+        currentState = next;
+        cout << "[SCREEN] " << currentState->name() << "\n";
+        // Buttons light up under a mouse that hasn't moved since the last screen
+        if (mousePixel)
+            currentState->handleInput(Ui::toView(sf::Event::MouseMoved{*mousePixel}, window, screenView()));
+    };
+
     cout << "\n========== GAME STARTED! ==========\n";
     cout << "Controls: WASD=Move | Shift=Boost | SPACE=Pickup | ENTER=Next | R=Repair | P=Pause | H=Help\n\n";
 
@@ -461,7 +483,11 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
 
         
-        ScreenState* nextState = currentState->handleInput(*ev);
+        if (const auto* moved = ev->getIf<sf::Event::MouseMoved>()) mousePixel = moved->position;
+        else if (const auto* down = ev->getIf<sf::Event::MouseButtonPressed>()) mousePixel = down->position;
+        else if (ev->is<sf::Event::MouseLeft>()) mousePixel.reset();
+
+        ScreenState* nextState = currentState->handleInput(Ui::toView(*ev, window, screenView()));
        // State change handle kora (main loop er vitore)
         if (nextState != currentState) {
             // Check korchi jodi notun state ta PlayingScreen hoy
@@ -510,8 +536,7 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
                     cout << "[MISSION] Dashboard theke mission " << currentMissionIdx+1 << " start holo!\n";
                 }
             }
-            delete currentState;
-            currentState = nextState;
+            showScreen(nextState);
         }
     
     if (const auto* kp = ev->getIf<sf::Event::KeyPressed>()) {
@@ -637,10 +662,13 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             totalScore = 0;
             player->setPosition(1805.f, 1370.f);
             Mechanic::repair(*player);
-            delete currentState;
-            currentState = new DashboardScreen();
+            showScreen(new DashboardScreen());
             cout << "[MENU] Back at Dashboard. Pick a mission (1-5), press C for a custom mission, or open the Garage (U).\n";
         }
+
+        // Steps that take time, such as logging in
+        ScreenState* updated = currentState->update(dt);
+        if (updated != currentState) showScreen(updated);
 
         // Active mission/passenger: a story mission, or a player-built custom mission.
         // Picked after the events above: Enter moves on to the next mission, and using
@@ -1460,8 +1488,8 @@ else {
             }
         } 
         else {
-           window.setView(window.getDefaultView()); 
-            
+            window.setView(screenView());
+
             // ui draw hbe
             currentState->render(window, font);
         }
@@ -1583,6 +1611,13 @@ else {
         if (!isPlaying || paused || isGameOver || waitingForNextMission) {
             SoundManager::stopEngine();
             SoundManager::stopWind();
+        }
+
+        // Pointer: a hand over anything that can be clicked
+        const bool wantHand = currentState->mouseOnButton();
+        if (wantHand != handShown && arrowCursor && handCursor) {
+            window.setMouseCursor(wantHand ? *handCursor : *arrowCursor);
+            handShown = wantHand;
         }
 
         window.display();

@@ -250,9 +250,12 @@ Implemented in `src/Auth.cpp`, `src/PasswordHash.cpp` and `src/SafeFile.cpp`.
 
 ### Signing in
 
-- Type a username and password (`Tab` switches fields) and press **Enter**
-- If the username doesn't exist yet, the game asks first: press **Enter** again to create the account with that password (editing either field cancels)
-- A wrong password for an existing username shows "Invalid username or password." and never creates anything
+The login screen has two tabs, **LOG IN** and **REGISTER**. Click a tab, or switch with the `Left` / `Right` arrow keys.
+
+- **Log in:** type your username and password and click **LOG IN** or press **Enter**. If there is no account with that name, the game offers to register it (click the link or press **Enter** again) and keeps what you typed. Logging in never creates an account.
+- **Register:** choose a username and type the password twice. If the name is taken, the game offers to log in instead.
+- **SHOW** / **HIDE** in the password box shows or hides what you typed
+- The label at the bottom shows where you are: "Not logged in", "Signing up...", "Signed up", "Logging in..." or "Logged in". On the dashboard it shows your name, next to the **LOG OUT** button.
 - New usernames must be **3-20 characters** from `A-Z a-z 0-9 _ . -` (no spaces)
 
 ### Save file (`users.txt`, created next to the game on first registration)
@@ -274,7 +277,7 @@ username passwordHash earnings unlockedMission highScore speed fuel armor turbo 
 
 | Screen | Purpose |
 |---|---|
-| `LoginScreen` | Username/password entry; signs in or registers |
+| `LoginScreen` | LOG IN and REGISTER tabs |
 | `DashboardScreen` | Balance, unlocked missions and high score; mission buttons `1-5`, `U`/`G` for the garage, `C` for the mission builder |
 | `UpgradeScreen` | Garage: keys `1-4` buy upgrades, `5-9` buy paint, `Esc`/`Backspace` go back |
 | `CustomMissionScreen` | The mission builder described above |
@@ -351,7 +354,7 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 
 ## Usage
 
-1. **Launch** the game and sign in, or type a new username and press Enter twice to register.
+1. **Launch** the game and log in, or open the **REGISTER** tab to create an account.
 2. On the **Dashboard**, press `1`-`5` for an unlocked story mission, `U`/`G` for the **Garage**, or `C` for the **Custom Mission Builder**.
 3. Drive to the passenger's beacon and press **Space** to pick them up.
 4. Follow the gold diamond or the edge arrow to the drop point before time runs out, while meeting the mission's conditions.
@@ -374,9 +377,12 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 | Key | Action |
 |---|---|
 | Type | Enter username / password |
-| `Tab` | Switch field |
+| `Tab` / `Shift+Tab` | Next / previous field |
+| `Left` / `Right` | LOG IN / REGISTER tab |
 | `Backspace` | Delete a character |
-| `Enter` | Sign in; for a new username, press it again to confirm creating the account |
+| `Enter` | Next field, then log in or create the account |
+
+Everything on this screen can also be clicked.
 
 ### Dashboard
 
@@ -386,7 +392,7 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 | `U` / `G` | Open the Garage |
 | `C` | Open the Custom Mission Builder |
 
-There is no logout key; close the window to switch accounts.
+To switch accounts, click **LOG OUT** in the top left corner.
 
 ### Garage
 
@@ -437,6 +443,7 @@ make test
 Runs the unit tests in `tests/` (doctest). They need no window or GPU and cover:
 
 - Password hashing, unique salts, legacy-account verification and migration
+- The login and register forms, clicks on buttons, and fitting menus to small windows
 - Username rules, including the old "spaces in usernames" account-overwrite problem
 - Atomic saving: backups, failed writes, unreadable or deleted `users.txt`
 - Mission rules: timer, drop radius, No Damage / Fuel / No Boost, the mission table, custom rides
@@ -454,7 +461,6 @@ Gameplay, visuals and audio are checked by hand with the checklist in [docs/TEST
 These are known differences between the game's intent and its current behaviour:
 
 - The high score is the total of the current session; the minimap is drawn in world coordinates, so on most screen sizes it sits off the campus and isn't visible.
-- Menus assume a large window: on small screens (for example 1366x768) the Custom Mission Builder's side panel is cut off.
 - `background.png` (the menu photo in the screenshots) is optional and not included; `assets/lv1.tmx` is unused.
 
 ---
@@ -466,6 +472,7 @@ KUET-Rickshaw-Rush/
 ├── src/
 │   ├── main.cpp             # Game loop, world drawing, HUD, collisions, screenshots
 │   ├── Auth.cpp             # Accounts, menu screens, Custom Mission Builder
+│   ├── Ui.cpp               # Menu drawing, mouse clicks, fitting menus to small windows
 │   ├── PasswordHash.cpp     # Argon2id hashing (libsodium) + legacy migration
 │   ├── SafeFile.cpp         # Atomic file replace + safe reading
 │   ├── Campus.cpp           # Campus map: buildings & road network
