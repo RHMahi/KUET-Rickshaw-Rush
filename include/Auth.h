@@ -227,7 +227,7 @@ namespace KUET {
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
         const char* name() const override { return "Garage"; }
-        sf::Vector2f neededSize() const override { return sf::Vector2f(1180.f, 900.f); }
+        sf::Vector2f neededSize() const override { return sf::Vector2f(1240.f, 640.f); }
     };
 }
 

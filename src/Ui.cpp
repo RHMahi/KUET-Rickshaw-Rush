@@ -47,8 +47,6 @@ namespace Ui {
             particlesInit = true;
         }
 
-        float maxZoom = 1.f;
-
         sf::Color brighten(sf::Color c, int amount) {
             auto channel = [amount](std::uint8_t v) {
                 return (std::uint8_t)std::clamp((int)v + amount, 0, 255);
@@ -110,11 +108,9 @@ namespace Ui {
 
     // ===================== Layout =====================
 
-    void setMaxZoom(float zoom) { maxZoom = std::max(1.f, zoom); }
-
     sf::View fitView(sf::Vector2u window, sf::Vector2f needed) {
         const sf::Vector2f size(std::max(1u, window.x), std::max(1u, window.y));
-        const float scale = std::max({1.f / maxZoom, needed.x / size.x, needed.y / size.y});
+        const float scale = std::max({1.f, needed.x / size.x, needed.y / size.y});
         // Whole numbers keep lines and text sharp in windows that need no scaling
         const sf::Vector2f shown(std::round(size.x * scale), std::round(size.y * scale));
         return sf::View(sf::FloatRect(sf::Vector2f(0.f, 0.f), shown));
@@ -293,7 +289,7 @@ namespace Ui {
         outline.setPosition(pos);
         window.draw(outline);
 
-        sf::Text lbl(font, text, 16);
+        sf::Text lbl(font, text, size.y >= 60.f ? 20 : 16);
         lbl.setStyle(sf::Text::Bold);
         lbl.setFillColor(sf::Color::White);
         sf::FloatRect tb = lbl.getLocalBounds();

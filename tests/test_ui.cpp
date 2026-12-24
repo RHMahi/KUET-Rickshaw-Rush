@@ -81,10 +81,3 @@ TEST_CASE("menus keep their size in large windows and shrink to fit small ones")
     const sf::Vector2f shown = Ui::fitView({1266, 668}, needed).getSize();
     CHECK(shown.x / shown.y == doctest::Approx(1266.f / 668.f).epsilon(0.01));
 }
-
-TEST_CASE("menus are enlarged only as far as allowed, and never cut off") {
-    Ui::setMaxZoom(2.f);
-    CHECK(Ui::fitView({2000, 1000}, {600.f, 400.f}).getSize() == sf::Vector2f(1000.f, 500.f));
-    CHECK(Ui::fitView({2000, 1000}, {900.f, 800.f}).getSize() == sf::Vector2f(1600.f, 800.f));
-    Ui::setMaxZoom(1.f);
-}
