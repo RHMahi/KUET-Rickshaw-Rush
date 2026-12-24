@@ -228,75 +228,140 @@ namespace KUET {
 
     // ===================== LOGIN SCREEN =====================
 
+    string& LoginScreen::currentText() {
+        return field == Field::Username ? uname : field == Field::Password ? pass : again;
+    }
+
+    void LoginScreen::nextField(bool backwards) {
+        const int count = form == Form::Register ? 3 : 2;
+        field = static_cast<Field>(((int)field + (backwards ? count - 1 : 1)) % count);
+    }
+
+    // What has been typed is kept, so a new player who started on the wrong
+    // form doesn't have to type it again.
+    void LoginScreen::switchTo(Form target) {
+        form = target;
+        message.clear();
+        offerSwitch = false;
+        std::fill(again.begin(), again.end(), '\0');
+        again.clear();
+        field = uname.empty() ? Field::Username
+              : form == Form::Register && !pass.empty() ? Field::Again : Field::Password;
+    }
+
+    void LoginScreen::fail(const string& why, bool canSwitch) {
+        SoundManager::play(SFX::Error);
+        status = Status::Idle;
+        message = why;
+        offerSwitch = canSwitch;
+    }
+
+    // Checks the form, then leaves the slow part to update()
+    void LoginScreen::submit() {
+        if (uname.empty()) { field = Field::Username; return fail("Please enter a username."); }
+        if (pass.empty()) { field = Field::Password; return fail("Please enter a password."); }
+        if (form == Form::LogIn) {
+            if (!AuthManager::userExists(uname))
+                return fail("There is no account named \"" + uname + "\".", true);
+        } else {
+            if (AuthManager::userExists(uname))
+                return fail("\"" + uname + "\" is already registered.", true);
+            if (!AuthManager::isValidNewUsername(uname)) {
+                field = Field::Username;
+                return fail("Username: 3-20 letters, digits, _ . or - (no spaces).");
+            }
+            if (again.empty()) { field = Field::Again; return fail("Please type the password again."); }
+            if (again != pass) { field = Field::Again; return fail("The two passwords are different."); }
+        }
+        SoundManager::play(SFX::Click);
+        message.clear();
+        offerSwitch = false;
+        status = Status::Working;
+        framesWaited = 0;
+    }
+
+    void LoginScreen::finish() {
+        const bool registering = form == Form::Register;
+        if (registering && !AuthManager::registerUser(uname, pass))
+            return fail("The account could not be created. Please try again.");
+        if (!AuthManager::loginUser(uname, pass)) {
+            field = Field::Password;
+            return fail("Wrong password. Please try again.");
+        }
+        SoundManager::play(SFX::Success);
+        for (string* secret : {&pass, &again}) {   // don't keep the password around
+            std::fill(secret->begin(), secret->end(), '\0');
+            secret->clear();
+        }
+        status = Status::Done;
+        doneTimer = 0.8f;
+    }
+
+    ScreenState* LoginScreen::update(float dt) {
+        if (status == Status::Working) {
+            // Hashing the password stops the game for a moment, so let the
+            // "Logging in..." label reach the screen first
+            if (++framesWaited > 2) finish();
+        } else if (status == Status::Done) {
+            doneTimer -= dt;
+            if (doneTimer <= 0.f) return new DashboardScreen(form == Form::Register);
+        }
+        return this;
+    }
+
     ScreenState* LoginScreen::handleInput(const sf::Event& event) {
+        const int clicked = spots.handle(event);
+        if (status != Status::Idle) return this;   // busy: the form can't be changed now
+
+        if (clicked != Ui::Hotspots::None) {
+            if (clicked != Submit) SoundManager::play(SFX::Click);
+            switch (clicked) {
+                case LogInTab:     if (form != Form::LogIn) switchTo(Form::LogIn); break;
+                case RegisterTab:  if (form != Form::Register) switchTo(Form::Register); break;
+                case UsernameBox:  field = Field::Username; break;
+                case PasswordBox:  field = Field::Password; break;
+                case AgainBox:     field = Field::Again; break;
+                case ShowPassword: showPassword = !showPassword; break;
+                case SwitchForm:   switchTo(form == Form::LogIn ? Form::Register : Form::LogIn); break;
+                case Submit:       submit(); break;
+            }
+            return this;
+        }
+
         if (const auto* te = event.getIf<sf::Event::TextEntered>()) {
-            if (te->unicode == '\b' || (te->unicode >= 32 && te->unicode < 128))
-                pendingNewUser.clear();   // any edit cancels a pending "create account?"
-            if (te->unicode == '\b') {
-                if (typingUname && !uname.empty()) uname.pop_back();
-                else if (!typingUname && !pass.empty()) pass.pop_back();
+            string& text = currentText();
+            const bool typed = te->unicode >= 32 && te->unicode < 127;
+            if (typed) text += static_cast<char>(te->unicode);
+            else if (te->unicode == '\b' && !text.empty()) text.pop_back();
+            if (typed || te->unicode == '\b') {
+                message.clear();       // any edit cancels an offer to switch forms
+                offerSwitch = false;
                 SoundManager::play(SFX::Click);
-            } else if (te->unicode == '\t') {
-                typingUname = !typingUname;
-                SoundManager::play(SFX::Click);
-            } else if (te->unicode >= 32 && te->unicode < 128) {
-                SoundManager::play(SFX::Click);
-                if (typingUname) uname += static_cast<char>(te->unicode);
-                else pass += static_cast<char>(te->unicode);
             }
         }
 
         if (const auto* kp = event.getIf<sf::Event::KeyPressed>()) {
-            if (kp->code == sf::Keyboard::Key::Enter) {
-                if (uname.empty() || pass.empty()) {
-                    SoundManager::play(SFX::Error);
-                    statusMsg = "Please enter both username and password.";
-                    statusTimer = 3.0f;
-                    return this;
-                }
-                if (!AuthManager::loginUser(uname, pass)) {
-                    if (AuthManager::userExists(uname)) {
-                        // Existing account, wrong password: never create anything
-                        pendingNewUser.clear();
-                        SoundManager::play(SFX::Error);
-                        statusMsg = "Invalid username or password.";
-                        statusTimer = 3.0f;
-                        return this;
-                    }
-                    if (!AuthManager::isValidNewUsername(uname)) {
-                        SoundManager::play(SFX::Error);
-                        statusMsg = "Username: 3-20 letters, digits, _ . or - (no spaces).";
-                        statusTimer = 3.5f;
-                        return this;
-                    }
-                    if (pendingNewUser != uname) {
-                        // Unknown name: could be a typo, so ask before creating an account
-                        pendingNewUser = uname;
-                        SoundManager::play(SFX::Click);
-                        statusMsg = "No account \"" + uname + "\". Press ENTER again to create it.";
-                        statusTimer = 5.0f;
-                        return this;
-                    }
-                    pendingNewUser.clear();
-                    if (AuthManager::registerUser(uname, pass) && AuthManager::loginUser(uname, pass)) {
-                        SoundManager::play(SFX::Success);
-                        statusMsg = "New account created! Welcome, " + uname + "!";
-                        statusTimer = 2.0f;
-                    } else {
-                        SoundManager::play(SFX::Error);
-                        statusMsg = "Invalid username or password.";
-                        statusTimer = 3.0f;
-                        return this;
-                    }
-                } else {
-                    SoundManager::play(SFX::Success);
-                }
-                std::fill(pass.begin(), pass.end(), '\0');  // don't keep the password around
-                pass.clear();
-                return new DashboardScreen();
-            }
             if (kp->code == sf::Keyboard::Key::Tab) {
                 SoundManager::play(SFX::Click);
+                nextField(kp->shift);
+            } else if (kp->code == sf::Keyboard::Key::Left || kp->code == sf::Keyboard::Key::Right) {
+                const Form target = kp->code == sf::Keyboard::Key::Left ? Form::LogIn : Form::Register;
+                if (target != form) {
+                    SoundManager::play(SFX::Click);
+                    switchTo(target);
+                }
+            } else if (kp->code == sf::Keyboard::Key::Enter) {
+                const string& next = field == Field::Username ? pass : again;
+                const bool lastField = field == Field::Again || (field == Field::Password && form == Form::LogIn);
+                if (offerSwitch) {
+                    SoundManager::play(SFX::Click);
+                    switchTo(form == Form::LogIn ? Form::Register : Form::LogIn);
+                } else if (!lastField && !currentText().empty() && next.empty()) {
+                    SoundManager::play(SFX::Click);
+                    nextField(false);
+                } else {
+                    submit();
+                }
             }
         }
         return this;
@@ -305,17 +370,19 @@ namespace KUET {
     void LoginScreen::render(sf::RenderWindow& window, const sf::Font& font) {
         animTimer += 1.f / 60.f;
         cursorTimer += 1.f / 60.f;
-        if (statusTimer > 0.f) statusTimer -= 1.f / 60.f;
 
-        sf::Vector2u ws = window.getSize();
-        float cx = ws.x / 2.f, cy = ws.y / 2.f;
+        const sf::Vector2f ws = window.getView().getSize();
+        const float cx = std::round(ws.x / 2.f), top = std::round(ws.y / 2.f) - 280.f;
+        const float left = cx - 200.f, width = 400.f;
+        const bool registering = form == Form::Register;
+        const bool busy = status != Status::Idle;
+        spots.clear();
 
         drawBackground(window, 0.f);
         drawAnimatedNeonBackground(window, animTimer, true);
 
         // Center neon panel
-        sf::Vector2f panelSize(540.f, 500.f);
-        drawNeonPanel(window, sf::Vector2f(cx - 270.f, cy - 250.f), panelSize, UIPalette::NeonCyan);
+        drawNeonPanel(window, sf::Vector2f(cx - 270.f, top), sf::Vector2f(540.f, 560.f), UIPalette::NeonCyan);
 
         // Title with neon glow
         sf::Text title(font, "KUET RICKSHAW RUSH", 36);
@@ -329,71 +396,115 @@ namespace KUET {
             (std::uint8_t)(UIPalette::NeonPink.b)));
         sf::FloatRect tb = title.getLocalBounds();
         title.setOrigin(sf::Vector2f(tb.position.x + tb.size.x / 2.f, tb.position.y + tb.size.y / 2.f));
-        title.setPosition(sf::Vector2f(cx, cy - 220.f));
+        title.setPosition(sf::Vector2f(cx, top + 34.f));
         window.draw(title);
 
-        // Subtitle
-        sf::Text sub(font, "DRIVER PORTAL  //  NEON ACCESS", 13);
-        sub.setFillColor(UIPalette::NeonCyan2);
-        sf::FloatRect sb = sub.getLocalBounds();
-        sub.setOrigin(sf::Vector2f(sb.position.x + sb.size.x / 2.f, sb.position.y + sb.size.y / 2.f));
-        sub.setPosition(sf::Vector2f(cx, cy - 170.f));
-        window.draw(sub);
+        drawCentered(window, font, "DRIVER PORTAL  //  NEON ACCESS", 13, UIPalette::NeonCyan2, cx, top + 68.f);
 
-        // Username field
-        sf::Vector2f boxSize(400.f, 50.f);
-        sf::Vector2f unameBoxPos(cx - 200.f, cy - 125.f);
-        drawNeonInput(window, unameBoxPos, boxSize, typingUname, "USERNAME", font);
-
-        bool cursorVisible = (int)(cursorTimer * 2) % 2 == 0;
-        sf::Text unameText(font, uname + (typingUname && cursorVisible ? "|" : ""), 20);
-        unameText.setFillColor(sf::Color::White);
-        unameText.setPosition(sf::Vector2f(unameBoxPos.x + 14.f, unameBoxPos.y + 12.f));
-        window.draw(unameText);
-
-        // Password field
-        sf::Vector2f passBoxPos(cx - 200.f, cy - 35.f);
-        drawNeonInput(window, passBoxPos, boxSize, !typingUname, "PASSWORD", font);
-
-        sf::Text passText(font, string(pass.length(), '*') + (!typingUname && cursorVisible ? "|" : ""), 20);
-        passText.setFillColor(sf::Color::White);
-        passText.setPosition(sf::Vector2f(passBoxPos.x + 14.f, passBoxPos.y + 12.f));
-        window.draw(passText);
-
-        // Hint
-        sf::Text hint(font, "Press TAB to switch field", 11);
-        hint.setFillColor(UIPalette::TextSub);
-        sf::FloatRect hb = hint.getLocalBounds();
-        hint.setOrigin(sf::Vector2f(hb.position.x + hb.size.x / 2.f, hb.position.y + hb.size.y / 2.f));
-        hint.setPosition(sf::Vector2f(cx, passBoxPos.y + 62.f));
-        window.draw(hint);
-
-        // Sign-in button (neon magenta)
-        drawNeonButton(window, sf::Vector2f(cx - 200.f, passBoxPos.y + 85.f), sf::Vector2f(400.f, 54.f),
-                       "SIGN IN  /  REGISTER", font, UIPalette::NeonPink, animTimer);
-
-        // Status message
-        if (statusTimer > 0.f) {
-            sf::Text st(font, statusMsg, 14);
-            st.setFillColor(sf::Color(255, 120, 160));
-            sf::FloatRect stb = st.getLocalBounds();
-            st.setOrigin(sf::Vector2f(stb.position.x + stb.size.x / 2.f, stb.position.y + stb.size.y / 2.f));
-            st.setPosition(sf::Vector2f(cx, passBoxPos.y + 170.f));
-            window.draw(st);
+        // LOG IN | REGISTER
+        struct Tab { Button id; const char* label; bool active; };
+        const Tab tabs[2] = {{LogInTab, "LOG IN", !registering}, {RegisterTab, "REGISTER", registering}};
+        for (int i = 0; i < 2; ++i) {
+            const sf::FloatRect area(sf::Vector2f(left + i * width / 2.f, top + 90.f), sf::Vector2f(width / 2.f, 42.f));
+            spots.add(tabs[i].id, area);
+            const bool hover = !busy && spots.contains(area);
+            sf::RectangleShape body(area.size);
+            body.setPosition(area.position);
+            const sf::Color pink = UIPalette::NeonPink;
+            body.setFillColor(sf::Color(pink.r, pink.g, pink.b, tabs[i].active ? 55 : hover ? 28 : 0));
+            window.draw(body);
+            sf::RectangleShape line(sf::Vector2f(area.size.x, tabs[i].active ? 3.f : 1.f));
+            line.setPosition(sf::Vector2f(area.position.x, area.position.y + area.size.y));
+            line.setFillColor(tabs[i].active ? pink : sf::Color(90, 110, 150));
+            window.draw(line);
+            drawCentered(window, font, tabs[i].label, 15,
+                         tabs[i].active || hover ? sf::Color::White : sf::Color(160, 175, 205),
+                         area.position.x + area.size.x / 2.f, area.position.y + area.size.y / 2.f, true);
         }
 
-        // Footer
-        sf::Text footer(font, "KUET CAMPUS EDITION  v3.0  //  NEON", 11);
-        footer.setFillColor(UIPalette::TextSub);
-        sf::FloatRect fb = footer.getLocalBounds();
-        footer.setOrigin(sf::Vector2f(fb.position.x + fb.size.x / 2.f, fb.position.y + fb.size.y / 2.f));
-        footer.setPosition(sf::Vector2f(cx, cy + 230.f));
-        window.draw(footer);
+        // Input boxes
+        const bool cursorVisible = !busy && (int)(cursorTimer * 2) % 2 == 0;
+        auto input = [&](Button id, Field which, const char* label, const string& value, float y, bool secret) {
+            const sf::Vector2f pos(left, y), size(width, 46.f);
+            const bool focused = field == which;
+            spots.add(id, sf::FloatRect(pos - sf::Vector2f(0.f, 22.f), size + sf::Vector2f(0.f, 22.f)));
+            drawNeonInput(window, pos, size, focused, label, font);
+            const bool toggle = which == Field::Password;
+            sf::Text text(font, secret && !showPassword ? string(value.size(), '*') : value, 20);
+            // Long text: show the end, where the player is typing
+            while (text.getLocalBounds().size.x > width - (toggle ? 90.f : 36.f)) {
+                sf::String shorter = text.getString();
+                shorter.erase(0);
+                text.setString(shorter);
+            }
+            if (focused && cursorVisible) text.setString(text.getString() + "|");
+            text.setFillColor(sf::Color::White);
+            text.setPosition(sf::Vector2f(pos.x + 14.f, pos.y + 10.f));
+            window.draw(text);
+            if (toggle) {
+                const sf::FloatRect area(sf::Vector2f(left + width - 64.f, y), sf::Vector2f(64.f, size.y));
+                spots.add(ShowPassword, area);
+                drawCentered(window, font, showPassword ? "HIDE" : "SHOW", 12,
+                             !busy && spots.contains(area) ? sf::Color::White : UIPalette::NeonCyan2,
+                             left + width - 32.f, y + size.y / 2.f, true);
+            }
+        };
+
+        float buttonY;
+        if (registering) {
+            input(UsernameBox, Field::Username, "USERNAME", uname, top + 168.f, false);
+            input(PasswordBox, Field::Password, "PASSWORD", pass, top + 263.f, true);
+            input(AgainBox, Field::Again, "PASSWORD AGAIN", again, top + 338.f, true);
+            sf::Text rule(font, "3-20 letters, digits, _ . or -", 12);
+            rule.setFillColor(UIPalette::TextSub);
+            rule.setPosition(sf::Vector2f(left, top + 218.f));
+            window.draw(rule);
+            buttonY = top + 399.f;
+        } else {
+            input(UsernameBox, Field::Username, "USERNAME", uname, top + 178.f, false);
+            input(PasswordBox, Field::Password, "PASSWORD", pass, top + 264.f, true);
+            drawCentered(window, font, "TAB: next field     LEFT / RIGHT: Log in or Register", 11,
+                         UIPalette::TextSub, cx, top + 326.f);
+            buttonY = top + 350.f;
+        }
+
+        const char* action = registering ? "CREATE ACCOUNT" : "LOG IN";
+        const sf::Vector2f buttonPos(left, buttonY), buttonSize(width, 50.f);
+        if (busy) drawNeonButton(window, buttonPos, buttonSize, action, font, sf::Color(90, 60, 85));
+        else button(window, spots, Submit, buttonPos, buttonSize, action, font, UIPalette::NeonPink, animTimer);
+
+        // What went wrong, then a link to the other form
+        if (!message.empty())
+            drawCentered(window, font, message, 14, sf::Color(255, 120, 160), cx, buttonY + 68.f);
+        if (!busy) {
+            const string link = offerSwitch ? (registering ? "Log in to it  [ ENTER ]" : "Register it  [ ENTER ]")
+                                            : (registering ? "Have an account? Log in" : "New driver? Register");
+            const sf::FloatRect area(sf::Vector2f(cx - 120.f, buttonY + 78.f), sf::Vector2f(240.f, 26.f));
+            spots.add(SwitchForm, area);
+            drawCentered(window, font, link, 14, spots.contains(area) ? sf::Color::White : UIPalette::NeonCyan2,
+                         cx, buttonY + 91.f, true);
+        }
+
+        // Where the player stands
+        const char* label = status == Status::Idle ? "Not logged in"
+                          : status == Status::Working ? (registering ? "Signing up..." : "Logging in...")
+                                                      : (registering ? "Signed up" : "Logged in");
+        const sf::Color color = status == Status::Idle ? UIPalette::TextSub
+                              : status == Status::Working ? sf::Color(255, 190, 110) : sf::Color(95, 233, 168);
+        drawStatusPill(window, font, label, color, cx, top + 506.f, true);
+
+        drawCentered(window, font, "KUET CAMPUS EDITION  v3.0  //  NEON", 11, UIPalette::TextSub, cx, top + 546.f);
     }
 
     // ===================== DASHBOARD SCREEN =====================
 
     ScreenState* DashboardScreen::handleInput(const sf::Event& event) {
+        if (spots.handle(event) == LogOut) {
+            SoundManager::play(SFX::Click);
+            AuthManager::logout();
+            return new LoginScreen();
+        }
+
         if (const auto* kp = event.getIf<sf::Event::KeyPressed>()) {
             int maxMission = AuthManager::getCurrentUser().getUnlockedMission();
             int pressed = -1;
@@ -426,30 +537,46 @@ namespace KUET {
 
     void DashboardScreen::render(sf::RenderWindow& window, const sf::Font& font) {
         animTimer += 1.f / 60.f;
-        sf::Vector2u ws = window.getSize();
-        float cx = ws.x / 2.f;
+        const sf::Vector2f ws = window.getView().getSize();
+        const float cx = std::round(ws.x / 2.f);
 
         drawBackground(window, 0.f);
         drawAnimatedNeonBackground(window, animTimer, true);
+        spots.clear();
+
+        // Who is logged in, and the way out
+        const std::string unameStr = AuthManager::getCurrentUser().getUsername();
+        const sf::FloatRect pill = drawStatusPill(window, font, "Logged in: " + unameStr,
+                                                  sf::Color(95, 233, 168), 18.f, 16.f, false);
+        const sf::FloatRect out(sf::Vector2f(pill.position.x + pill.size.x + 10.f, 16.f), sf::Vector2f(92.f, 28.f));
+        spots.add(LogOut, out);
+        sf::RectangleShape outBox(out.size);
+        outBox.setPosition(out.position);
+        outBox.setFillColor(sf::Color(10, 16, 28, 215));
+        outBox.setOutlineThickness(1.5f);
+        outBox.setOutlineColor(spots.contains(out) ? sf::Color::White : sf::Color(90, 110, 150));
+        window.draw(outBox);
+        drawCentered(window, font, "LOG OUT", 13, spots.contains(out) ? sf::Color::White : UIPalette::TextSub,
+                     out.position.x + out.size.x / 2.f, out.position.y + out.size.y / 2.f, true);
 
         // Header neon panel
-        drawNeonPanel(window, sf::Vector2f(cx - 440.f, 30.f), sf::Vector2f(880.f, 120.f), UIPalette::NeonGold);
+        const float top = 60.f;
+        drawNeonPanel(window, sf::Vector2f(cx - 440.f, top), sf::Vector2f(880.f, 120.f), UIPalette::NeonGold);
 
         sf::Text title(font, "DRIVER DASHBOARD", 34);
         title.setStyle(sf::Text::Bold);
         title.setFillColor(UIPalette::TextMain);
         sf::FloatRect tb = title.getLocalBounds();
         title.setOrigin(sf::Vector2f(tb.position.x + tb.size.x / 2.f, 0));
-        title.setPosition(sf::Vector2f(cx, 45.f));
+        title.setPosition(sf::Vector2f(cx, top + 15.f));
         window.draw(title);
 
-        std::string unameStr = AuthManager::getCurrentUser().getUsername();
-        sf::Text welc(font, "WELCOME BACK, " + unameStr, 18);
+        sf::Text welc(font, (newAccount ? "WELCOME, " : "WELCOME BACK, ") + unameStr, 18);
         welc.setFillColor(UIPalette::NeonGold);
         welc.setStyle(sf::Text::Bold);
         sf::FloatRect wb = welc.getLocalBounds();
         welc.setOrigin(sf::Vector2f(wb.position.x + wb.size.x / 2.f, 0));
-        welc.setPosition(sf::Vector2f(cx, 112.f));
+        welc.setPosition(sf::Vector2f(cx, top + 82.f));
         window.draw(welc);
 
         int earnings = AuthManager::getCurrentUser().getTotalEarnings();
@@ -459,7 +586,7 @@ namespace KUET {
         // Stat cards row
         const float cardW = 270.f, cardH = 150.f, gap = 24.f;
         float startX = cx - (cardW * 3 + gap * 2) / 2.f;
-        float cardY = 185.f;
+        float cardY = top + 155.f;
 
         struct StatCard { std::string label; std::string value; std::string unit; sf::Color color; };
         StatCard cards[3] = {
@@ -681,8 +808,8 @@ namespace KUET {
         animTimer += 1.f / 60.f;
         if (statusTimer > 0.f) statusTimer -= 1.f / 60.f;
 
-        sf::Vector2u ws = window.getSize();
-        float cx = ws.x / 2.f;
+        const sf::Vector2f ws = window.getView().getSize();
+        const float cx = std::round(ws.x / 2.f);
 
         drawBackground(window, 0.f);
         drawAnimatedNeonBackground(window, animTimer, false);
@@ -949,8 +1076,8 @@ namespace KUET {
         animTimer += 1.f / 60.f;
         if (statusTimer > 0.f) statusTimer -= 1.f / 60.f;
 
-        sf::Vector2u ws = window.getSize();
-        float cx = ws.x / 2.f;
+        const sf::Vector2f ws = window.getView().getSize();
+        const float cx = std::round(ws.x / 2.f);
 
         drawBackground(window, 0.f);
         drawAnimatedNeonBackground(window, animTimer, true);
