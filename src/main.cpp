@@ -446,13 +446,68 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
         return dynamic_cast<PlayingScreen*>(currentState) ? window.getDefaultView()
                                                           : Ui::fitView(window.getSize(), currentState->neededSize());
     };
+    const float FADE_TIME = 0.2f;
+    float fadeLeft = 0.f;        // a new screen fades in from dark
     auto showScreen = [&](ScreenState* next) {
         delete currentState;
         currentState = next;
+        fadeLeft = FADE_TIME;
         cout << "[SCREEN] " << currentState->name() << "\n";
         // Buttons light up under a mouse that hasn't moved since the last screen
         if (mousePixel)
             currentState->handleInput(Ui::toView(sf::Event::MouseMoved{*mousePixel}, window, screenView()));
+    };
+
+    // What the panels over the game do, whether by key or by click
+    auto setPaused = [&](bool on) {
+        paused = on;
+        helpOpen = false;
+        SoundManager::play(SFX::Click);
+        cout << (paused ? "[PAUSE] Game paused (P/Esc to resume)\n" : "[PAUSE] Game resumed\n");
+    };
+    auto setHelpOpen = [&](bool on) {
+        helpOpen = on;
+        SoundManager::play(SFX::Click);
+        cout << (helpOpen ? "[HELP] Controls shown (H to close)\n" : "[HELP] Controls hidden\n");
+    };
+    auto leaveMission = [&]() {
+        SoundManager::play(SFX::Click);
+        backToDashboard = true;
+        cout << "[MENU] Returning to Dashboard...\n";
+    };
+    auto nextMission = [&]() {
+        waitingForNextMission = false;
+        currentMissionIdx++;
+        if (currentMissionIdx < (int)missions.size()) {
+            missions[currentMissionIdx]->Start(player);
+            SoundManager::play(SFX::Click);
+            cout << "[MISSION] Starting mission " << currentMissionIdx+1 
+                      << ": " << missions[currentMissionIdx]->getPassengerName() << "\n";
+        } else {
+            isGameOver = true;
+            SoundManager::play(SFX::Complete);
+            cout << "[GAME] All missions completed! Final Score: " << totalScore << "\n";
+        }
+    };
+    // After the final mission there is nothing left to retry
+    auto canRetry = [&]() {
+        return isCustomMission ? (customMission && customPassenger)
+                               : isStoryMissionIndex(currentMissionIdx, missions.size());
+    };
+    auto retryMission = [&]() {
+        isGameOver = false;
+        waitingForNextMission = false;
+        Mechanic::repair(*player);
+        SoundManager::play(SFX::Click);
+        if (isCustomMission) {
+            customMission->Start(player);
+            customPassenger->reset();
+            cout << "[CUSTOM] Custom mission started again\n";
+        } else {
+            missions[currentMissionIdx]->Start(player);
+            passengers[currentMissionIdx]->reset();
+            cout << "[MISSION] Retrying mission " << currentMissionIdx+1 << "\n";
+        }
     };
 
     cout << "\n========== GAME STARTED! ==========\n";
@@ -538,40 +593,37 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             }
             showScreen(nextState);
         }
-    
+
+    // Buttons and keys of the panels over the game
+    if (auto* playing = dynamic_cast<PlayingScreen*>(currentState)) {
+        using Key = sf::Keyboard::Key;
+        const auto* pressed = ev->getIf<sf::Event::KeyPressed>();
+        auto key = [&](Key k) { return pressed && pressed->code == k; };
+        auto clicked = [&](PanelButton b) { return playing->wasClicked(b); };
+
+        if (isGameOver) {
+            if (canRetry() && (key(Key::R) || clicked(PanelButton::Retry))) retryMission();
+            else if (key(Key::Escape) || clicked(PanelButton::Dashboard)) leaveMission();
+        } else if (waitingForNextMission) {
+            if (key(Key::Escape) || clicked(PanelButton::Dashboard)) leaveMission();
+            else if (key(Key::Enter) || clicked(PanelButton::Next)) {
+                // Custom missions are one-shot rides: head back to the Dashboard
+                if (isCustomMission) leaveMission();
+                else nextMission();
+            }
+        } else {
+            if (key(Key::P) || key(Key::Escape) || clicked(PanelButton::Resume)) setPaused(!paused);
+            else if (key(Key::H) || clicked(PanelButton::Help) || clicked(PanelButton::CloseHelp))
+                setHelpOpen(!helpOpen);
+            // Only while paused, so they can't be pressed by accident
+            else if (paused && (key(Key::B) || clicked(PanelButton::Dashboard))) leaveMission();
+            else if (paused && (key(Key::Q) || clicked(PanelButton::Quit))) window.close();
+        }
+    }
+
     if (const auto* kp = ev->getIf<sf::Event::KeyPressed>()) {
         // Determine if we are inside an active mission (PlayingScreen)
         bool isPlayingNow = (dynamic_cast<PlayingScreen*>(currentState) != nullptr);
-
-        // Pause toggle (P) during active gameplay
-        if (isPlayingNow && !isGameOver && !waitingForNextMission && kp->code == sf::Keyboard::Key::P) {
-            paused = !paused;
-            SoundManager::play(SFX::Click);
-            if (paused) helpOpen = false;
-            cout << (paused ? "[PAUSE] Game paused (P/Esc to resume)\n" : "[PAUSE] Game resumed\n");
-        }
-        // Esc toggles the pause menu too (active play only)
-        if (isPlayingNow && !isGameOver && !waitingForNextMission && kp->code == sf::Keyboard::Key::Escape) {
-            paused = !paused;
-            SoundManager::play(SFX::Click);
-            if (paused) helpOpen = false;
-        }
-        // H = Help / controls overlay (works both paused and running)
-        if (isPlayingNow && kp->code == sf::Keyboard::Key::H) {
-            helpOpen = !helpOpen;
-            SoundManager::play(SFX::Click);
-            cout << (helpOpen ? "[HELP] Controls shown (H to close)\n" : "[HELP] Controls hidden\n");
-        }
-        // B = Back to dashboard (only while paused, so it can't be pressed by accident)
-        if (isPlayingNow && paused && kp->code == sf::Keyboard::Key::B) {
-            SoundManager::play(SFX::Click);
-            backToDashboard = true;
-            cout << "[MENU] Returning to Dashboard (B pressed)...\n";
-        }
-        // Q = Quit game (only while paused)
-        if (isPlayingNow && paused && kp->code == sf::Keyboard::Key::Q) {
-            window.close();
-        }
 
         // F12 = take a screenshot (saved as PNG in the game folder)
         if (kp->code == sf::Keyboard::Key::F12) {
@@ -601,37 +653,6 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             cout << "[ACTION] Turbo activated!\n";
         }
         
-        // Enter (Next mission after completion)
-        if (isPlayingNow && kp->code == sf::Keyboard::Key::Enter && waitingForNextMission) {
-            waitingForNextMission = false;
-            if (isCustomMission) {
-                // Custom missions are one-shot rides: head back to the Dashboard
-                SoundManager::play(SFX::Click);
-                backToDashboard = true;
-                cout << "[CUSTOM] Custom ride finished. Returning to Dashboard...\n";
-            } else {
-                currentMissionIdx++;
-                if (currentMissionIdx < (int)missions.size()) {
-                    missions[currentMissionIdx]->Start(player);
-                    SoundManager::play(SFX::Click);
-                    cout << "[MISSION] Starting mission " << currentMissionIdx+1 
-                              << ": " << missions[currentMissionIdx]->getPassengerName() << "\n";
-                } else {
-                    isGameOver = true;
-                    SoundManager::play(SFX::Complete);
-                    cout << "[GAME] All missions completed! Final Score: " << totalScore << "\n";
-                }
-            }
-        }
-        
-        // Esc on the final "MISSION COMPLETE" panel exits, as its hint says
-        if (isPlayingNow && waitingForNextMission && !isCustomMission
-            && !isStoryMissionIndex(currentMissionIdx + 1, missions.size())
-            && kp->code == sf::Keyboard::Key::Escape) {
-            cout << "[GAME] All missions completed! Final Score: " << totalScore << "\n";
-            window.close();
-        }
-
         // U key to change time 
         if (isPlayingNow && kp->code == sf::Keyboard::Key::U) {
             int timeMode = (env.getCurrentTime() + 1) % 3;
@@ -643,7 +664,7 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
     }
 }
 
-        // Back to Dashboard from the pause menu
+        // Back to Dashboard from the pause menu or a result panel
         if (backToDashboard) {
             if (isCustomMission) {
                 delete customPassenger;
@@ -849,9 +870,20 @@ else {
         window.clear(sf::Color(34, 139, 34));
 
         
-        bool isPlaying = (dynamic_cast<PlayingScreen*>(currentState) != nullptr);
+        auto* playingScreen = dynamic_cast<PlayingScreen*>(currentState);
+        bool isPlaying = (playingScreen != nullptr);
+
+        // A button on a panel over the game, x and y from the middle of the window
+        auto panelButton = [&](PanelButton id, const string& text, float x, float y, float width, sf::Color base) {
+            Ui::button(window, playingScreen->panelButtons(), static_cast<int>(id),
+                       sf::Vector2f(WINDOW_WIDTH/2 + x - width/2.f, WINDOW_HEIGHT/2 + y),
+                       sf::Vector2f(width, 46.f), text, font, base);
+        };
+        const sf::Color plainButton(44, 58, 92);
 
         if (isPlaying) {
+            playingScreen->panelButtons().clear();
+
             //draw map
             env.draw(window);
 
@@ -1195,32 +1227,11 @@ else {
                 goDur.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 20.f));
                 window.draw(goDur);
 
-                // After the final mission there is nothing left to retry
-                bool canRetry = isCustomMission
-                    ? (customMission != nullptr)
-                    : isStoryMissionIndex(currentMissionIdx, missions.size());
-                sf::Text goHint(font, canRetry ? "Press R to retry mission   |   ESC to exit" : "Press ESC to exit", 15);
-                goHint.setFillColor(sf::Color(160, 175, 195));
-                sf::FloatRect ghb = goHint.getLocalBounds();
-                goHint.setOrigin(sf::Vector2f(ghb.position.x + ghb.size.x/2.f, ghb.position.y + ghb.size.y/2.f));
-                goHint.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 75.f));
-                window.draw(goHint);
-
-                if (canRetry && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::R)) {
-                    // Retry current mission
-                    isGameOver = false;
-                    waitingForNextMission = false;
-                    Mechanic::repair(*player);
-                    if (isCustomMission) {
-                        if (customMission) customMission->Start(player);
-                        if (customPassenger) customPassenger->reset();
-                    } else {
-                        missions[currentMissionIdx]->Start(player);
-                        passengers[currentMissionIdx]->reset();
-                    }
-                }
-                if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Escape)) {
-                    window.close();
+                if (canRetry()) {
+                    panelButton(PanelButton::Retry, "RETRY   [ R ]", -120.f, 75.f, 220.f, UIPalette::NeonPink);
+                    panelButton(PanelButton::Dashboard, "DASHBOARD   [ ESC ]", 120.f, 75.f, 220.f, plainButton);
+                } else {
+                    panelButton(PanelButton::Dashboard, "DASHBOARD   [ ESC ]", 0.f, 75.f, 260.f, UIPalette::NeonPink);
                 }
             } else if (waitingForNextMission) {
                 bool customDone = isCustomMission;
@@ -1255,14 +1266,14 @@ else {
                 cmpScore.setFillColor(sf::Color(255, 200, 0));
                 sf::FloatRect csb = cmpScore.getLocalBounds();
                 cmpScore.setOrigin(sf::Vector2f(csb.position.x + csb.size.x/2.f, csb.position.y + csb.size.y/2.f));
-                cmpScore.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 20.f));
+                cmpScore.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 45.f));
                 window.draw(cmpScore);
 
                 sf::Text cmpTotal(font, "Total Score: " + to_string(totalScore), 20);
                 cmpTotal.setFillColor(sf::Color(200, 210, 225));
                 sf::FloatRect cdb = cmpTotal.getLocalBounds();
                 cmpTotal.setOrigin(sf::Vector2f(cdb.position.x + cdb.size.x/2.f, cdb.position.y + cdb.size.y/2.f));
-                cmpTotal.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 25.f));
+                cmpTotal.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 5.f));
                 window.draw(cmpTotal);
 
                 if (customDone) {
@@ -1270,26 +1281,23 @@ else {
                     cmpNext.setFillColor(sf::Color(150, 170, 190));
                     sf::FloatRect cnb = cmpNext.getLocalBounds();
                     cmpNext.setOrigin(sf::Vector2f(cnb.position.x + cnb.size.x/2.f, cnb.position.y + cnb.size.y/2.f));
-                    cmpNext.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 70.f));
+                    cmpNext.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 48.f));
                     window.draw(cmpNext);
                 } else {
                     sf::Text cmpNext(font, "Next: " + next, 16);
                     cmpNext.setFillColor(sf::Color(150, 170, 190));
                     sf::FloatRect cnb = cmpNext.getLocalBounds();
                     cmpNext.setOrigin(sf::Vector2f(cnb.position.x + cnb.size.x/2.f, cnb.position.y + cnb.size.y/2.f));
-                    cmpNext.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 70.f));
+                    cmpNext.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 48.f));
                     window.draw(cmpNext);
                 }
 
-                sf::Text cmpHint(font, allDone && !customDone ? "Press ESC to exit" : "Press ENTER to continue", 16);
-                cmpHint.setStyle(sf::Text::Bold);
-                cmpHint.setFillColor(sf::Color(255, 255, 255));
-                cmpHint.setOutlineThickness(1.f);
-                cmpHint.setOutlineColor(sf::Color::Black);
-                sf::FloatRect chb = cmpHint.getLocalBounds();
-                cmpHint.setOrigin(sf::Vector2f(chb.position.x + chb.size.x/2.f, chb.position.y + chb.size.y/2.f));
-                cmpHint.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 110.f));
-                window.draw(cmpHint);
+                if (customDone || allDone) {
+                    panelButton(PanelButton::Dashboard, "DASHBOARD   [ ESC ]", 0.f, 88.f, 260.f, UIPalette::NeonPink);
+                } else {
+                    panelButton(PanelButton::Next, "NEXT MISSION   [ ENTER ]", -130.f, 88.f, 240.f, UIPalette::NeonPink);
+                    panelButton(PanelButton::Dashboard, "DASHBOARD   [ ESC ]", 130.f, 88.f, 240.f, plainButton);
+                }
             } else if (activeMission) {
                 // === TOP-LEFT: Stats panel ===
                 float fuelFrac = player->getFuelPercent() / 100.f;
@@ -1495,7 +1503,7 @@ else {
         }
 
         // === PAUSE MENU OVERLAY ===
-        if (paused && isPlaying && !isGameOver && !waitingForNextMission) {
+        if (paused && !helpOpen && isPlaying && !isGameOver && !waitingForNextMission) {
             window.setView(window.getDefaultView());
 
             sf::RectangleShape veil(sf::Vector2f(WINDOW_WIDTH, WINDOW_HEIGHT));
@@ -1522,34 +1530,16 @@ else {
             pTitle.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 130.f));
             window.draw(pTitle);
 
-            struct MenuRow { std::string label; std::string key; };
-            MenuRow rows[4] = {
-                {"Resume game (Return)",                 "P  /  ESC"},
-                {"Back to Dashboard",                    "B"},
-                {"Show Controls / Help",                 "H"},
-                {"Quit game",                            "Q"}
-            };
-            float ry = WINDOW_HEIGHT/2 - 55.f;
-            for (int i = 0; i < 4; i++) {
-                sf::Text lbl(font, rows[i].label, 18);
-                lbl.setFillColor(sf::Color(220, 230, 245));
-                lbl.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 220.f, ry));
-                window.draw(lbl);
-
-                sf::Text keyTxt(font, rows[i].key, 18);
-                keyTxt.setStyle(sf::Text::Bold);
-                keyTxt.setFillColor(sf::Color(255, 200, 0));
-                sf::FloatRect ktb = keyTxt.getLocalBounds();
-                keyTxt.setPosition(sf::Vector2f(WINDOW_WIDTH/2 + 220.f - (ktb.position.x + ktb.size.x), ry));
-                window.draw(keyTxt);
-                ry += 52.f;
-            }
+            panelButton(PanelButton::Resume, "RESUME GAME   [ P / ESC ]", 0.f, -85.f, 440.f, UIPalette::NeonPink);
+            panelButton(PanelButton::Dashboard, "BACK TO DASHBOARD   [ B ]", 0.f, -29.f, 440.f, plainButton);
+            panelButton(PanelButton::Help, "CONTROLS / HELP   [ H ]", 0.f, 27.f, 440.f, plainButton);
+            panelButton(PanelButton::Quit, "QUIT GAME   [ Q ]", 0.f, 83.f, 440.f, sf::Color(120, 34, 56));
 
             sf::Text pFoot(font, "Press P or ESC anytime during a mission to pause and open this menu.", 13);
             pFoot.setFillColor(sf::Color(150, 165, 185));
             sf::FloatRect pfb = pFoot.getLocalBounds();
             pFoot.setOrigin(sf::Vector2f(pfb.position.x + pfb.size.x/2.f, pfb.position.y + pfb.size.y/2.f));
-            pFoot.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 145.f));
+            pFoot.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 152.f));
             window.draw(pFoot);
         }
 
@@ -1561,11 +1551,11 @@ else {
             veil.setFillColor(sf::Color(5, 8, 15, 200));
             window.draw(veil);
 
-            sf::RectangleShape hPanel(sf::Vector2f(620.f, 520.f));
+            sf::RectangleShape hPanel(sf::Vector2f(620.f, 540.f));
             hPanel.setFillColor(sf::Color(18, 28, 20, 250));
             hPanel.setOutlineThickness(3.f);
             hPanel.setOutlineColor(sf::Color(0, 255, 150));
-            hPanel.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 310.f, WINDOW_HEIGHT/2 - 260.f));
+            hPanel.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 310.f, WINDOW_HEIGHT/2 - 270.f));
             window.draw(hPanel);
 
             sf::Text hTitle(font, "CONTROLS & INSTRUCTIONS", 24);
@@ -1573,44 +1563,52 @@ else {
             hTitle.setFillColor(sf::Color(0, 255, 150));
             sf::FloatRect htb = hTitle.getLocalBounds();
             hTitle.setOrigin(sf::Vector2f(htb.position.x + htb.size.x/2.f, htb.position.y + htb.size.y/2.f));
-            hTitle.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 220.f));
+            hTitle.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 238.f));
             window.draw(hTitle);
 
-            const char* helpLines[] = {
-                "WASD / Arrow Keys  -  Move the rickshaw",
-                "SHIFT              -  Boost (faster, more fuel)",
-                "SPACE              -  Pick up / drop off passenger",
-                "P  / ESC           -  Pause menu  (Resume / Back / Quit)",
-                "B                  -  Back to Dashboard (from pause)",
-                "H                  -  Show / hide this help",
-                "R                  -  Repair rickshaw (fuel + hull)",
-                "U                  -  Change time of day",
-                "1-5 (Dashboard)    -  Choose a mission",
-                "U  /  G (Dashboard)-  Open the Garage / Upgrades shop",
-                "C  (Dashboard)     -  Create a CUSTOM mission (pick your own route)",
-                "FOLLOW THE GOLD    -  Arrow + DROP POINT shows the destination",
-                "Green beacon       -  Location of the waiting passenger",
+            const char* helpLines[][2] = {
+                {"WASD / Arrow Keys", "Move the rickshaw"},
+                {"SHIFT", "Boost (faster, more fuel)"},
+                {"SPACE", "Pick up the passenger (drop off is automatic)"},
+                {"P / ESC", "Pause menu  (Resume / Back / Quit)"},
+                {"B", "Back to Dashboard (from pause)"},
+                {"H", "Show / hide this help"},
+                {"R", "Repair rickshaw (fuel + hull)"},
+                {"U", "Change time of day"},
+                {"1-5 (Dashboard)", "Choose a mission, or click it"},
+                {"U / G (Dashboard)", "Open the Garage / Upgrades shop"},
+                {"C (Dashboard)", "Create a CUSTOM mission (pick your own route)"},
+                {"Gold arrow", "Points to the passenger, then to the DROP POINT"},
+                {"Green beacon", "Location of the waiting passenger"},
             };
-            float hy = WINDOW_HEIGHT/2 - 160.f;
-            for (const char* line : helpLines) {
-                sf::Text t(font, line, 16);
-                t.setFillColor(sf::Color(225, 235, 245));
+            float hy = WINDOW_HEIGHT/2 - 200.f;
+            for (const auto& line : helpLines) {
+                sf::Text t(font, line[0], 16);
+                t.setFillColor(sf::Color(255, 200, 0));
                 t.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 280.f, hy));
+                window.draw(t);
+                t.setString(line[1]);
+                t.setFillColor(sf::Color(225, 235, 245));
+                t.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 110.f, hy));
                 window.draw(t);
                 hy += 30.f;
             }
-            sf::Text hFoot(font, "Press H to close this window", 14);
-            hFoot.setFillColor(sf::Color(150, 210, 170));
-            sf::FloatRect hfb = hFoot.getLocalBounds();
-            hFoot.setOrigin(sf::Vector2f(hfb.position.x + hfb.size.x/2.f, hfb.position.y + hfb.size.y/2.f));
-            hFoot.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 235.f));
-            window.draw(hFoot);
+            panelButton(PanelButton::CloseHelp, "CLOSE   [ H ]", 0.f, 206.f, 220.f, UIPalette::NeonPink);
         }
 
         // Stop engine/wind when not actively driving a mission
         if (!isPlaying || paused || isGameOver || waitingForNextMission) {
             SoundManager::stopEngine();
             SoundManager::stopWind();
+        }
+
+        // Fade in after a change of screen
+        if (fadeLeft > 0.f) {
+            window.setView(window.getDefaultView());
+            sf::RectangleShape veil(window.getDefaultView().getSize());
+            veil.setFillColor(sf::Color(7, 9, 19, static_cast<std::uint8_t>(220.f * fadeLeft / FADE_TIME)));
+            window.draw(veil);
+            fadeLeft -= dt;
         }
 
         // Pointer: a hand over anything that can be clicked
