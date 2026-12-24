@@ -7,8 +7,7 @@ The game itself is not changed: `src/` and `include/` are compiled as they are. 
 | Path | Purpose |
 |---|---|
 | `backend/RenderTarget.cpp`, `Texture.cpp`, `Renderer.hpp` | Drawing with WebGL 2 |
-| `backend/Window.cpp` | Canvas, keyboard and the 60 FPS frame limit |
-| `backend/LoginForm.cpp` | Lets a tap on a login field select it |
+| `backend/Window.cpp` | Canvas, keyboard, mouse and touch, and the 60 FPS frame limit |
 | `backend/Audio.cpp`, `include/SFML/Audio.hpp` | Sound effects and music |
 | `backend/Storage.cpp` | File flushing (nothing to do in a browser) |
 | `include/` | Headers that GCC or SFML provide on the desktop but not here |
@@ -31,9 +30,10 @@ make serve    # http://localhost:8000
 
 ## Differences from the desktop game
 
-- Accounts and progress are stored in the player's own browser. They don't move between browsers or devices, and clearing site data deletes them.
-- The picture is laid out for a window of at least 1900 x 1000 and scaled down to fit smaller screens.
-- Music starts after the first key press, because browsers block sound before that. Sound pauses while the tab is hidden.
+- Accounts and progress are stored in the player's own browser. They don't move between browsers or devices, and clearing site data deletes them. The login screen says so.
+- Menus use the whole browser window or phone screen and follow it when it is resized or turned. Missions are laid out for a window of at least 1900 x 1000 and scaled down to fit.
+- A tap works like a mouse click on every menu.
+- Music starts after the first key press or click, because browsers block sound before that. Sound pauses while the tab is hidden.
 - `F12` downloads the screenshot.
 - Quitting shows a "Play again" button.
-- An on-screen controller can be switched on with the button in the top right corner. On phones and tablets the page offers it before the game starts. It has a steering wheel with the driving keys, and a keyboard for the login and menu screens; it changes between them by itself, or with the button next to it. On the login screen, tapping a field selects it.
+- An on-screen controller can be switched on with the button in the top right corner. On phones and tablets the page offers it before the game starts. It shows a keyboard for the login and a steering wheel with the driving keys for missions, and stays out of the way in the other menus, which are tapped. The page follows the `[SCREEN]` lines the game prints to its console.

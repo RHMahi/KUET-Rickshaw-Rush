@@ -84,7 +84,7 @@
   width: min(246px, 100vw - 2 * var(--edge) - 168px);
 }
 .actions .key { grid-column: span 2; height: 46px; padding: 0; }
-.actions .key.wide { grid-column: span 3; }
+.actions .key:is(.wide, .next-step) { grid-column: span 3; }
 .actions .key.big { grid-column: span 3; height: 92px; border-width: 2px; font-size: 17px; }
 .actions .boost { border-color: var(--pink); color: #ff9acb; }
 .actions .key.boost.down.down { background: var(--pink); border-color: var(--pink); }
@@ -106,7 +106,7 @@
 .half .key.word { font-size: 12px; }
 .half .tab, .half .space { grid-column: span 2; }
 .half .tab { white-space: nowrap; }
-.half :is(.enter, .next-field):not(.down) { border-color: var(--pink); color: #ff9acb; }
+.half .enter:not(.down) { border-color: var(--pink); color: #ff9acb; }
 .half .shift.active { background: var(--ink); color: #1a1024; }
 
 .turn-hint { display: none; }
@@ -125,6 +125,9 @@
     font-weight: 400;
     text-align: center;
   }
+  /* Next to the button in the menus; the login has its own note there */
+  #controls.on:not([data-screen="Mission"]) .turn-hint { top: calc(var(--bar-top, 0px) + 12px); right: 110px; line-height: 1.35; text-align: left; }
+  #controls.on[data-screen="Login"] .turn-hint { display: none; }
 }
 @media (max-width: 480px) {
   .stick { width: calc(var(--edge) + 152px); }

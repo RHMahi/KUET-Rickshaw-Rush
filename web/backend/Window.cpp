@@ -1,11 +1,11 @@
-// Web build: sf::Window, sf::RenderWindow, sf::VideoMode and sf::Keyboard on
-// an HTML canvas. Key presses arrive as browser events and are queued until
-// the game polls them.
-#include "LoginForm.hpp"
+// Web build: sf::Window, sf::RenderWindow, sf::VideoMode, sf::Keyboard and
+// sf::Cursor on an HTML canvas. Key presses, clicks and taps arrive as browser
+// events and are queued until the game polls them.
 #include "Renderer.hpp"
 
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/Window/Cursor.hpp>
 #include <SFML/Window/Event.hpp>
 #include <SFML/Window/GlResource.hpp>
 #include <SFML/Window/Keyboard.hpp>
@@ -20,17 +20,60 @@
 #include <array>
 #include <cmath>
 #include <deque>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 
 // clang-format off
 
-// The page picks the game's resolution once, before the window is created
-// (see index.html), and scales the canvas to fit the browser window.
+// The page decides how large the game's window is and where the canvas goes
+// (see index.html). The window follows when the page picks another size.
 EM_JS(int, web_view_width, (), { return Module.gameView.width; });
 EM_JS(int, web_view_height, (), { return Module.gameView.height; });
 EM_JS(double, web_view_ratio, (), { return Module.gameView.ratio; });
+EM_JS(void, web_place_canvas, (), { Module.placeCanvas(); });
+
+EM_JS(void, web_set_cursor, (int hand), { Module.canvas.style.cursor = hand ? 'pointer' : 'default'; });
+
+// Mouse, touch and pen all act as the left mouse button. Only one finger at a
+// time counts, and lifting it takes the mouse away so nothing stays lit up.
+EM_JS(void, web_listen_pointer, (), {
+    const canvas = Module.canvas;
+    const queue = Module.pointerEvents = [];
+    let active = null;
+    const add = (type, event) => {
+        const box = canvas.getBoundingClientRect();
+        queue.push([type, (event.clientX - box.x) / box.width, (event.clientY - box.y) / box.height]);
+    };
+    canvas.addEventListener('pointerdown', (event) => {
+        if (active !== null || event.button !== 0) return;
+        active = event.pointerId;
+        canvas.setPointerCapture(active);
+        add(1, event);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+        if (active === null ? event.pointerType !== 'touch' : event.pointerId === active) add(0, event);
+    });
+    const end = (event) => {
+        if (event.pointerId !== active) return;
+        active = null;
+        if (event.type === 'pointerup') add(2, event);
+        if (event.type !== 'pointerup' || event.pointerType === 'touch') add(3, event);
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('pointerleave', (event) => { if (active === null) add(3, event); });
+});
+// Takes the oldest pointer event: 0 moved, 1 pressed, 2 released, 3 left, -1 none.
+// Its position is a fraction of the canvas size.
+EM_JS(int, web_next_pointer, (float* x, float* y), {
+    const event = Module.pointerEvents.shift();
+    if (!event) return -1;
+    HEAPF32[x >> 2] = event[1];
+    HEAPF32[y >> 2] = event[2];
+    return event[0];
+});
 
 // Waits for the next 1/60 s frame. The game animates per frame, so it must not
 // run faster on 120/144 Hz screens. In a hidden tab this simply waits.
@@ -53,6 +96,11 @@ namespace sf::priv
 // Declared by SFML's headers; the web build needs no per-window state here
 class WindowImpl {};
 class GlContext {};
+class CursorImpl
+{
+public:
+    bool hand = false;
+};
 } // namespace sf::priv
 
 namespace
@@ -143,6 +191,30 @@ EM_BOOL onKeyUp(int, const EmscriptenKeyboardEvent* event, void*)
     return EM_FALSE;
 }
 
+void sizeCanvas(sf::Vector2u windowSize)
+{
+    const auto ratio = static_cast<float>(web_view_ratio());
+    web::setPixelRatio(ratio);
+    emscripten_set_canvas_element_size("#canvas", static_cast<int>(std::lround(windowSize.x * ratio)),
+                                       static_cast<int>(std::lround(windowSize.y * ratio)));
+    web_place_canvas();
+}
+
+// Queues what the mouse or a finger did since the last call
+void queuePointerEvents(sf::Vector2u windowSize)
+{
+    float x = 0.f, y = 0.f;
+    for (int type = web_next_pointer(&x, &y); type >= 0; type = web_next_pointer(&x, &y))
+    {
+        const sf::Vector2i at(static_cast<int>(x * static_cast<float>(windowSize.x)),
+                              static_cast<int>(y * static_cast<float>(windowSize.y)));
+        if (type == 0) events.emplace_back(sf::Event::MouseMoved{at});
+        if (type == 1) events.emplace_back(sf::Event::MouseButtonPressed{sf::Mouse::Button::Left, at});
+        if (type == 2) events.emplace_back(sf::Event::MouseButtonReleased{sf::Mouse::Button::Left, at});
+        if (type == 3) events.emplace_back(sf::Event::MouseLeft{});
+    }
+}
+
 // Key-up events are lost while the page isn't focused
 EM_BOOL onBlur(int, const EmscriptenFocusEvent*, void*)
 {
@@ -168,6 +240,19 @@ bool Keyboard::isKeyPressed(Key key)
     return key != Key::Unknown && (held[index] || tapped[index]);
 }
 
+Cursor::Cursor() : m_impl(std::make_unique<priv::CursorImpl>()) {}
+Cursor::~Cursor() = default;
+Cursor::Cursor(Cursor&&) noexcept = default;
+Cursor& Cursor::operator=(Cursor&&) noexcept = default;
+const priv::CursorImpl& Cursor::getImpl() const { return *m_impl; }
+
+std::optional<Cursor> Cursor::createFromSystem(Type type)
+{
+    Cursor cursor;
+    cursor.m_impl->hand = type == Type::Hand;
+    return cursor;
+}
+
 GlResource::GlResource() = default;
 
 WindowBase::WindowBase()  = default;
@@ -178,11 +263,18 @@ void WindowBase::create(WindowHandle) {}
 void WindowBase::close() { windowOpen = false; }
 bool WindowBase::isOpen() const { return windowOpen; }
 Vector2u WindowBase::getSize() const { return m_size; }
+void WindowBase::setMouseCursor(const Cursor& cursor) { web_set_cursor(cursor.getImpl().hand); }
+void WindowBase::setSize(Vector2u size)
+{
+    m_size = size;
+    onResize();
+}
 void WindowBase::onCreate() {}
 void WindowBase::onResize() {}
 
 std::optional<Event> WindowBase::pollEvent()
 {
+    queuePointerEvents(m_size);
     if (events.empty()) return std::nullopt;
     const Event event = events.front();
     events.pop_front();
@@ -203,10 +295,8 @@ void Window::create(WindowHandle, const ContextSettings&) {}
 void Window::create(VideoMode mode, const String& title, State state, const ContextSettings&)
 {
     WindowBase::create(mode, title, state);
-    const auto ratio = static_cast<float>(web_view_ratio());
-    web::setPixelRatio(ratio);
-    emscripten_set_canvas_element_size("#canvas", static_cast<int>(std::lround(mode.size.x * ratio)),
-                                       static_cast<int>(std::lround(mode.size.y * ratio)));
+    sizeCanvas(mode.size);
+    web_listen_pointer();
     emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, onKeyDown);
     emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, onKeyUp);
     emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, true, onBlur);
@@ -224,9 +314,15 @@ void Window::setFramerateLimit(unsigned int limit)
 void Window::display()
 {
     web::flush();
-    web::reportLoginForm();
     tapped.fill(false);
     web_wait_frame(m_frameTimeLimit.asSeconds() * 1000.0);
+
+    const Vector2u size(static_cast<unsigned int>(web_view_width()), static_cast<unsigned int>(web_view_height()));
+    if (size != getSize() || static_cast<float>(web_view_ratio()) != web::pixelRatio())
+    {
+        sizeCanvas(size);
+        setSize(size);
+    }
 }
 
 RenderWindow::RenderWindow(VideoMode mode, const String& title, std::uint32_t, State state, const ContextSettings& settings)

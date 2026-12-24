@@ -1,6 +1,5 @@
 // Web build: sf::RenderTarget on WebGL 2. Browsers don't have the
 // fixed-function OpenGL that SFML's own RenderTarget.cpp uses.
-#include "LoginForm.hpp"
 #include "Renderer.hpp"
 
 #include <SFML/Graphics/Drawable.hpp>
@@ -233,6 +232,13 @@ IntRect RenderTarget::getViewport(const View& view) const
                               {std::lround(width * viewport.size.x), std::lround(height * viewport.size.y)}));
 }
 
+Vector2f RenderTarget::mapPixelToCoords(Vector2i point, const View& view) const
+{
+    const FloatRect viewport(getViewport(view));
+    const Vector2f  inside = (Vector2f(point) - viewport.position).componentWiseDiv(viewport.size);
+    return view.getInverseTransform().transformPoint({inside.x * 2.f - 1.f, 1.f - inside.y * 2.f});
+}
+
 void RenderTarget::applyCurrentView()
 {
     web::flush();   // what is batched so far belongs to the previous view
@@ -248,7 +254,6 @@ void RenderTarget::applyCurrentView()
 
 void RenderTarget::draw(const Drawable& drawable, const RenderStates& states)
 {
-    web::noteDrawn(drawable);
     drawable.draw(*this, states);
 }
 
