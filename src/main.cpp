@@ -1383,10 +1383,11 @@ else {
                 obj.setPosition(sf::Vector2f(30.f, 183.f));
                 window.draw(obj);
 
-                // === Destination highlighter on the player's view ===
-                if (activeMission->isPassengerPicked() && activeMission->getStatus() == 1) {
-                    float destX = activeMission->getTargetX();
-                    float destY = activeMission->getTargetY();
+                // === Where to go next: first the passenger, then the destination ===
+                const bool toPassenger = activePassenger && !activeMission->isPassengerPicked();
+                if (toPassenger || (activeMission->isPassengerPicked() && activeMission->getStatus() == 1)) {
+                    float destX = toPassenger ? activePassenger->getX() : activeMission->getTargetX();
+                    float destY = toPassenger ? activePassenger->getY() : activeMission->getTargetY();
                     bool isPlayingNow = (dynamic_cast<PlayingScreen*>(currentState) != nullptr);
                     if (isPlayingNow) {
                         // World -> screen position using the current camera
@@ -1396,14 +1397,18 @@ else {
                         float sy = (destY - camC.y) * (WINDOW_HEIGHT / camS.y) + WINDOW_HEIGHT / 2.f;
 
                         float m = 70.f; // safe margin from screen edges
-                        bool onScreen = (sx >= m && sx <= WINDOW_WIDTH - m &&
-                                         sy >= m && sy <= WINDOW_HEIGHT - m);
+                        // A passenger is easy to see right up to the edge
+                        float inset = toPassenger ? 10.f : m;
+                        bool onScreen = (sx >= inset && sx <= WINDOW_WIDTH - inset &&
+                                         sy >= inset && sy <= WINDOW_HEIGHT - inset);
 
                         float pTime = worldAnimTimer;
                         float pDist = std::sqrt((player->getX()-destX)*(player->getX()-destX) +
                                                 (player->getY()-destY)*(player->getY()-destY));
 
-                        if (onScreen) {
+                        if (onScreen && toPassenger) {
+                            // The passenger's name and beacon already show the spot
+                        } else if (onScreen) {
                             // Pulsing gold diamond beacon in the player's view at the destination
                             float r = 15.f + std::sin(pTime * 5.f) * 4.f;
                             sf::ConvexShape diamond(4);
@@ -1426,7 +1431,7 @@ else {
                             destLbl.setPosition(sf::Vector2f(sx, sy + r + 12.f));
                             window.draw(destLbl);
                         } else {
-                            // Off-screen compass arrow pointing to the destination
+                            // Off-screen compass arrow pointing to the passenger or destination
                             sf::Vector2f center(WINDOW_WIDTH/2.f, WINDOW_HEIGHT/2.f);
                             float dx = sx - center.x;
                             float dy = sy - center.y;
@@ -1448,8 +1453,13 @@ else {
                             }
                             edge.x = std::max(m, std::min(WINDOW_WIDTH - m, edge.x));
                             edge.y = std::max(m, std::min(WINDOW_HEIGHT - m, edge.y));
+                            // Beside or below the panels in the top left corner, not on them
+                            if (edge.x < 530.f && edge.y < 295.f) {
+                                if (edge.x > m) edge.x = 530.f;
+                                else edge.y = 295.f;
+                            }
 
-                            // Arrow graphic pointing +x, rotated toward the destination
+                            // Arrow graphic pointing +x, rotated toward the target
                             sf::ConvexShape arrow(7);
                             arrow.setPoint(0, sf::Vector2f(-13.f, -18.f));
                             arrow.setPoint(1, sf::Vector2f(-13.f, -7.f));
@@ -1461,7 +1471,7 @@ else {
                             arrow.setFillColor(sf::Color(255, 200, 0));
                             arrow.setOutlineThickness(2.f);
                             arrow.setOutlineColor(sf::Color(20, 10, 0));
-                            arrow.setRotation(sf::radians(ang));
+                            arrow.setRotation(sf::radians(std::atan2(sy - edge.y, sx - edge.x)));
                             arrow.setPosition(edge);
                             window.draw(arrow);
 
@@ -1471,7 +1481,7 @@ else {
                             else if (ang > 0.7854f && ang <= 2.3562f) dir = "SOUTH";
                             else if (ang > -2.3562f && ang <= -0.7854f) dir = "NORTH";
                             else dir = "WEST";
-                            sf::Text destLbl(font, dir + "  " + std::to_string((int)pDist) + " m", 14);
+                            sf::Text destLbl(font, (toPassenger ? "PASSENGER" : dir) + "  " + std::to_string((int)pDist) + " m", 14);
                             destLbl.setStyle(sf::Text::Bold);
                             destLbl.setFillColor(sf::Color(255, 205, 0));
                             destLbl.setOutlineColor(sf::Color::Black);
@@ -1480,7 +1490,13 @@ else {
                             destLbl.setOrigin(sf::Vector2f(dlb.position.x + dlb.size.x/2.f, dlb.position.y + dlb.size.y/2.f));
                             float len = std::sqrt(dx*dx + dy*dy) + 0.0001f;
                             sf::Vector2f off(dx / len, dy / len);
-                            destLbl.setPosition(sf::Vector2f(edge.x + off.x * 34.f, edge.y + off.y * 34.f));
+                            // Keep the whole label on screen, clear of the arrow
+                            const float half = dlb.size.x / 2.f + 10.f;
+                            sf::Vector2f at(edge.x + off.x * 34.f, edge.y + off.y * 34.f);
+                            at.x = std::max(half, std::min(WINDOW_WIDTH - half, at.x));
+                            if (std::fabs(at.x - edge.x) < half + 20.f && std::fabs(at.y - edge.y) < 34.f)
+                                at.y = edge.y + (off.y < 0.f ? -34.f : 34.f);
+                            destLbl.setPosition(at);
                             window.draw(destLbl);
                         }
                     }
