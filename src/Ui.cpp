@@ -1,4 +1,5 @@
 #include "../include/Ui.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -45,11 +46,85 @@ namespace Ui {
             }
             particlesInit = true;
         }
+
+        float maxZoom = 1.f;
+
+        sf::Color brighten(sf::Color c, int amount) {
+            auto channel = [amount](std::uint8_t v) {
+                return (std::uint8_t)std::clamp((int)v + amount, 0, 255);
+            };
+            return sf::Color(channel(c.r), channel(c.g), channel(c.b), c.a);
+        }
     }
 
+    // ===================== Mouse =====================
+
+    void Hotspots::clear() { areas.clear(); }
+
+    void Hotspots::add(int id, const sf::FloatRect& area) { areas.push_back({id, area}); }
+
+    int Hotspots::at(sf::Vector2f point) const {
+        // Later areas are drawn on top of earlier ones
+        for (auto it = areas.rbegin(); it != areas.rend(); ++it)
+            if (it->rect.contains(point)) return it->id;
+        return None;
+    }
+
+    int Hotspots::hovered() const { return mouseInside ? at(mouse) : None; }
+
+    bool Hotspots::contains(const sf::FloatRect& area) const { return mouseInside && area.contains(mouse); }
+
+    int Hotspots::handle(const sf::Event& event) {
+        if (const auto* moved = event.getIf<sf::Event::MouseMoved>()) {
+            mouse = sf::Vector2f(moved->position);
+            mouseInside = true;
+        } else if (event.is<sf::Event::MouseLeft>()) {
+            mouseInside = false;
+        } else if (const auto* down = event.getIf<sf::Event::MouseButtonPressed>()) {
+            if (down->button != sf::Mouse::Button::Left) return None;
+            mouse = sf::Vector2f(down->position);
+            mouseInside = true;
+            pressedId = at(mouse);
+        } else if (const auto* up = event.getIf<sf::Event::MouseButtonReleased>()) {
+            if (up->button != sf::Mouse::Button::Left) return None;
+            mouse = sf::Vector2f(up->position);
+            const int id = pressedId;
+            pressedId = None;
+            if (id != None && at(mouse) == id) return id;
+        }
+        return None;
+    }
+
+    sf::Event toView(const sf::Event& event, const sf::RenderTarget& target, const sf::View& view) {
+        auto map = [&](sf::Vector2i pixel) {
+            return sf::Vector2i(target.mapPixelToCoords(pixel, view));
+        };
+        if (const auto* moved = event.getIf<sf::Event::MouseMoved>())
+            return sf::Event::MouseMoved{map(moved->position)};
+        if (const auto* down = event.getIf<sf::Event::MouseButtonPressed>())
+            return sf::Event::MouseButtonPressed{down->button, map(down->position)};
+        if (const auto* up = event.getIf<sf::Event::MouseButtonReleased>())
+            return sf::Event::MouseButtonReleased{up->button, map(up->position)};
+        return event;
+    }
+
+    // ===================== Layout =====================
+
+    void setMaxZoom(float zoom) { maxZoom = std::max(1.f, zoom); }
+
+    sf::View fitView(sf::Vector2u window, sf::Vector2f needed) {
+        const sf::Vector2f size(std::max(1u, window.x), std::max(1u, window.y));
+        const float scale = std::max({1.f / maxZoom, needed.x / size.x, needed.y / size.y});
+        // Whole numbers keep lines and text sharp in windows that need no scaling
+        const sf::Vector2f shown(std::round(size.x * scale), std::round(size.y * scale));
+        return sf::View(sf::FloatRect(sf::Vector2f(0.f, 0.f), shown));
+    }
+
+    // ===================== Drawing =====================
+
     void drawAnimatedNeonBackground(sf::RenderWindow& window, float anim, bool moving) {
-        sf::Vector2u ws = window.getSize();
-        float w = (float)ws.x, h = (float)ws.y;
+        const sf::Vector2f ws = window.getView().getSize();
+        const float w = ws.x, h = ws.y;
 
         // 1. Translucent base so the photo backdrop (background.png) shows through,
         //    but a darkened neon tint keeps UI panels readable when no photo is present.
@@ -123,14 +198,14 @@ namespace Ui {
         if (isGlobalBgLoaded) {
             sf::Sprite bgSprite(globalBgTex());
             sf::Vector2u texSize = globalBgTex().getSize();
-            sf::Vector2u winSize = window.getSize();
+            const sf::Vector2f winSize = window.getView().getSize();
             if (texSize.x > 0 && texSize.y > 0) {
-                bgSprite.setScale(sf::Vector2f((float)winSize.x / texSize.x, (float)winSize.y / texSize.y));
+                bgSprite.setScale(sf::Vector2f(winSize.x / texSize.x, winSize.y / texSize.y));
             }
             window.draw(bgSprite);
 
             // Slight dark overlay so UI pops over the photo
-            sf::RectangleShape overlay(sf::Vector2f((float)winSize.x, (float)winSize.y));
+            sf::RectangleShape overlay(winSize);
             overlay.setFillColor(sf::Color(7, 9, 19, 70));
             window.draw(overlay);
         } else {
@@ -193,12 +268,10 @@ namespace Ui {
     }
 
     void drawNeonButton(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                        const std::string& text, const sf::Font& font, sf::Color base, float anim) {
+                        const std::string& text, const sf::Font& font, sf::Color base, float anim,
+                        bool hover, bool pressed) {
         float pulse = 0.5f + 0.5f * std::sin(anim * 3.0f);
-        sf::Color baseBright(
-            (std::uint8_t)(base.r + (std::uint8_t)(25 * pulse)),
-            (std::uint8_t)(base.g + (std::uint8_t)(25 * pulse)),
-            (std::uint8_t)(base.b + (std::uint8_t)(25 * pulse)));
+        sf::Color baseBright = brighten(base, (int)(25 * pulse) + (pressed ? -45 : hover ? 35 : 0));
 
         // Outer glow
         sf::RectangleShape halo(size + sf::Vector2f(8, 8));
@@ -215,8 +288,8 @@ namespace Ui {
 
         sf::RectangleShape outline(size);
         outline.setFillColor(sf::Color::Transparent);
-        outline.setOutlineThickness(1.5f);
-        outline.setOutlineColor(sf::Color(255, 255, 255, 90));
+        outline.setOutlineThickness(hover ? 2.5f : 1.5f);
+        outline.setOutlineColor(sf::Color(255, 255, 255, hover ? 230 : 90));
         outline.setPosition(pos);
         window.draw(outline);
 
@@ -225,8 +298,59 @@ namespace Ui {
         lbl.setFillColor(sf::Color::White);
         sf::FloatRect tb = lbl.getLocalBounds();
         lbl.setOrigin(sf::Vector2f(tb.position.x + tb.size.x / 2.f, tb.position.y + tb.size.y / 2.f));
-        lbl.setPosition(sf::Vector2f(pos.x + size.x / 2.f, pos.y + size.y / 2.f));
+        lbl.setPosition(sf::Vector2f(pos.x + size.x / 2.f, pos.y + size.y / 2.f + (pressed ? 2.f : 0.f)));
         window.draw(lbl);
+    }
+
+    void button(sf::RenderWindow& window, Hotspots& spots, int id, const sf::Vector2f& pos,
+                const sf::Vector2f& size, const std::string& text, const sf::Font& font,
+                sf::Color base, float anim) {
+        const sf::FloatRect area(pos, size);
+        spots.add(id, area);
+        const bool hover = spots.contains(area);
+        drawNeonButton(window, pos, size, text, font, base, anim, hover, hover && spots.isPressed(id));
+    }
+
+    sf::FloatRect drawCentered(sf::RenderWindow& window, const sf::Font& font, const std::string& text,
+                               unsigned int size, sf::Color color, float x, float y, bool bold) {
+        sf::Text t(font, text, size);
+        if (bold) t.setStyle(sf::Text::Bold);
+        t.setFillColor(color);
+        const sf::FloatRect b = t.getLocalBounds();
+        t.setOrigin(sf::Vector2f(b.position.x + b.size.x / 2.f, b.position.y + b.size.y / 2.f));
+        t.setPosition(sf::Vector2f(x, y));
+        window.draw(t);
+        return t.getGlobalBounds();
+    }
+
+    sf::FloatRect drawStatusPill(sf::RenderWindow& window, const sf::Font& font, const std::string& text,
+                                 sf::Color color, float x, float y, bool centered) {
+        const float h = 28.f, r = h / 2.f;
+        sf::Text label(font, text, 13);
+        label.setStyle(sf::Text::Bold);
+        label.setFillColor(color);
+        const float w = label.getLocalBounds().size.x + 44.f;
+        const sf::Vector2f pos(centered ? std::round(x - w / 2.f) : x, y);
+
+        const sf::Color body(color.r / 5, color.g / 5, color.b / 5);
+        sf::CircleShape cap(r);
+        cap.setFillColor(body);
+        for (float left : {pos.x, pos.x + w - h}) {
+            cap.setPosition(sf::Vector2f(left, pos.y));
+            window.draw(cap);
+        }
+        sf::RectangleShape middle(sf::Vector2f(w - h, h));
+        middle.setFillColor(body);
+        middle.setPosition(sf::Vector2f(pos.x + r, pos.y));
+        window.draw(middle);
+
+        sf::CircleShape dot(4.f);
+        dot.setFillColor(color);
+        dot.setPosition(sf::Vector2f(pos.x + 14.f, pos.y + r - 4.f));
+        window.draw(dot);
+        label.setPosition(sf::Vector2f(pos.x + 28.f, pos.y + 6.f));
+        window.draw(label);
+        return sf::FloatRect(pos, sf::Vector2f(w, h));
     }
 
     void drawNeonCard(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
