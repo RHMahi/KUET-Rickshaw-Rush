@@ -1,6 +1,7 @@
 #ifndef AUTH_H
 #define AUTH_H
 
+#include "Ui.h"
 #include <SFML/Graphics.hpp>
 #include <string>
 
@@ -76,37 +77,86 @@ namespace KUET {
     };
 
     // UI Screen States
+    //
+    // Mouse events reach a screen in its own coordinates (see Ui::toView).
+    // handleInput and update return the screen to show next: usually this one.
     class ScreenState {
+    protected:
+        Ui::Hotspots spots;   // clickable areas of the last drawn frame
     public:
         virtual ~ScreenState() = default;
         virtual ScreenState* handleInput(const sf::Event& event) = 0;
+        virtual ScreenState* update(float /*dt*/) { return this; }   // once per frame
         virtual void render(sf::RenderWindow& window, const sf::Font& font) = 0;
+        virtual const char* name() const = 0;
+        // The room its layout takes up; smaller windows show it scaled down
+        virtual sf::Vector2f neededSize() const { return sf::Vector2f(0.f, 0.f); }
+        bool mouseOnButton() const { return spots.hovered() != Ui::Hotspots::None; }
     };
 
+    // Two forms on one panel: log in to an account, or register a new one
     class LoginScreen : public ScreenState {
+    public:
+        enum class Form { LogIn, Register };
+        enum class Field { Username, Password, Again };
+        enum class Status { Idle, Working, Done };
+
+        ScreenState* handleInput(const sf::Event& event) override;
+        ScreenState* update(float dt) override;
+        void render(sf::RenderWindow& window, const sf::Font& font) override;
+        const char* name() const override { return "Login"; }
+        sf::Vector2f neededSize() const override { return sf::Vector2f(600.f, 600.f); }
+
+        Form getForm() const { return form; }
+        Field getField() const { return field; }
+        Status getStatus() const { return status; }
+        const std::string& getMessage() const { return message; }
+
     private:
-        std::string uname = "", pass = "";
-        bool typingUname = true;
+        enum Button { LogInTab, RegisterTab, UsernameBox, PasswordBox, AgainBox, ShowPassword, Submit, SwitchForm };
+
+        Form form = Form::LogIn;
+        Field field = Field::Username;
+        Status status = Status::Idle;
+        std::string uname, pass, again;
+        bool showPassword = false;
+        bool offerSwitch = false;     // Enter goes to the other form (unknown or taken name)
+        std::string message;          // what went wrong; stays until the next edit
+        int framesWaited = 0;
+        float doneTimer = 0.0f;
         float animTimer = 0.0f;
         float cursorTimer = 0.0f;
-        std::string statusMsg;
-        float statusTimer = 0.0f;
-        std::string pendingNewUser;   // username waiting for a second Enter to be created
-    public:
-        ScreenState* handleInput(const sf::Event& event) override;
-        void render(sf::RenderWindow& window, const sf::Font& font) override;
+
+        std::string& currentText();
+        void nextField(bool backwards);
+        void switchTo(Form target);
+        void fail(const std::string& why, bool canSwitch = false);
+        void submit();
+        void finish();
     };
 
     class DashboardScreen : public ScreenState {
     private:
+        enum Button { Mission1, Mission5 = Mission1 + 4, LogOut, Garage, CustomRide };
+        bool newAccount;
+        int lockedChosen = 0;         // number of the locked mission just chosen, 0 = none
+        float noticeTimer = 0.0f;
         float animTimer = 0.0f;
     public:
+        explicit DashboardScreen(bool isNewAccount = false) : newAccount(isNewAccount) {}
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
+        const char* name() const override { return "Dashboard"; }
+        sf::Vector2f neededSize() const override { return sf::Vector2f(900.f, 800.f); }
     };
+
+    // The buttons on the panels over the game (pause, help, results). main.cpp
+    // draws those panels, so it also asks which button was clicked.
+    enum class PanelButton { Resume, Dashboard, Help, Quit, CloseHelp, Next, Retry };
 
     class PlayingScreen : public ScreenState {
     private:
+        int clicked = Ui::Hotspots::None;
         int selectedMission;
         bool isCustom = false;
         float cPickupX = 0, cPickupY = 0, cDestX = 0, cDestY = 0;
@@ -126,13 +176,18 @@ namespace KUET {
         float getCustomDestY() const { return cDestY; }
         int getCustomFare() const { return cFare; }
         float getCustomTime() const { return cTime; }
+        Ui::Hotspots& panelButtons() { return spots; }
+        // Was this button clicked by the event just handled?
+        bool wasClicked(PanelButton button) const { return clicked == static_cast<int>(button); }
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
+        const char* name() const override { return "Mission"; }
     };
 
     // Mission builder: pick a pickup point and a destination on the campus map
     class CustomMissionScreen : public ScreenState {
     private:
+        enum Button { Map, FareDown, FareUp, TimeDown, TimeUp, Start, Reset, Back };
         float cursorX = 1000, cursorY = 750;
         float pickupX = 0, pickupY = 0;
         float destX = 0, destY = 0;
@@ -141,23 +196,38 @@ namespace KUET {
         int fare = 100;
         float timeLimit = 60.0f;
         float animTimer = 0.0f;
-        std::string statusMsg;
-        float statusTimer = 0.0f;
+        sf::Vector2f mapOrigin;       // top left corner of the map as last drawn
+        std::string warning;
+        float warningTimer = 0.0f;
+
+        void setPoint();              // at the crosshair: pickup first, then destination
+        void resetPoints();
+        void changeFare(int amount);
+        void changeTime(float amount);
+        void warn(const std::string& text);
+        ScreenState* startRide();
     public:
-        CustomMissionScreen();
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
+        const char* name() const override { return "Builder"; }
+        sf::Vector2f neededSize() const override { return sf::Vector2f(1900.f, 1000.f); }
     };
 
     class UpgradeScreen : public ScreenState {
     private:
+        // 1-4 are the upgrades and 5-9 the paint colours, like their keys
+        enum Button { FirstPaint = 5, BuyPaint = 10, Back };
         float animTimer = 0.0f;
         std::string statusMsg;
         float statusTimer = 0.0f;
-        int selected = 0; // hovered option
+        int selected = 0; // highlighted option, 0 = none
+
+        void purchase(int option);
     public:
         ScreenState* handleInput(const sf::Event& event) override;
         void render(sf::RenderWindow& window, const sf::Font& font) override;
+        const char* name() const override { return "Garage"; }
+        sf::Vector2f neededSize() const override { return sf::Vector2f(1180.f, 900.f); }
     };
 }
 
