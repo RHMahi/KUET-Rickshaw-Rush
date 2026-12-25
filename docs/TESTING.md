@@ -37,6 +37,18 @@ Use a **copy** of the game folder (or `make dist`) so your real `users.txt` isn'
 - [ ] No engine sound on menus, the pause menu or result panels
 - [ ] In a mission, drive, stop, then drive again: the engine sound comes back every time
 
+## Driving
+
+- [ ] Hold a drive key: the rickshaw builds up speed; let go: it rolls to a stop and the driver stops pedalling
+- [ ] Drive right, then hold left: it slows down and makes a U-turn. It never flips upside down or turns on the spot
+- [ ] Drive in all 8 directions: the rickshaw, driver and passenger look right in each
+- [ ] Along a road it keeps to the middle; hold two keys to go around a pothole
+- [ ] Off the road it is slower, shakes and leaves dust and wheel marks
+- [ ] Hit a pothole: the rickshaw jumps, the view shakes and it loses speed
+- [ ] Drive into a building and a pond: it stops, and you can turn away again
+- [ ] After pickup the passenger sits on the back seat with the hood folded back
+- [ ] Press `U` twice: at night the headlight shows on the road and turns with the rickshaw
+
 ## Story missions
 
 For each mission, pass once and fail once on purpose.

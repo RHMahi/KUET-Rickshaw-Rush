@@ -66,9 +66,10 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 
 ## Features
 
-- 2000 x 1500 campus map with 11 road segments and soft road-snapping
+- 2000 x 1500 campus map with 11 road segments and gentle lane keeping
 - 45 buildings in 8 colour-coded categories (academic, halls, female halls, gates, utility, service, mosque, monuments)
-- Detailed procedural rickshaw: rotating pedal crank, spinning 4-spoke wheels, suspension bob, canopy, headlight beam
+- Cycle rickshaw drawn in 3D from code: steering front wheel, rolling spokes, folding hood, a driver who pedals and a passenger who rides along
+- Realistic driving: it builds up speed, brakes for corners, turns in a curve, leans, slides at turbo speed and rolls to a stop
 - 5 story missions with time limits and extra conditions, plus a custom mission builder with a mini-map picker
 - Collisions with buildings and road hazards (potholes, speed breakers); gates, the library and monuments are drivable
 - Garage upgrades saved per account: speed, fuel tank, armor, permanent turbo, 5 paint colours
@@ -109,7 +110,7 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 
 - **World size:** 2000 x 1500 units
 - **Window:** desktop resolution minus 100 px in each dimension (a 2560x1600 desktop opens a 2460x1500 window)
-- **Camera:** follows the player
+- **Camera:** glides after the rickshaw, looks a little ahead of it and shakes on a hit
 
 ### Road network: 11 segments
 
@@ -127,7 +128,7 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 | 10 | Horizontal | `390, 380`, W=720 H=55 | Upper-mid horizontal |
 | 11 | Horizontal | `1060, 285`, W=400 H=60 | North connector (Library / north campus) |
 
-**Road snapping** (`nearestRoadCenter` / `applyRoadSnap` in `src/main.cpp`): while you drive, the game finds the closest road centre line within 60 px and pulls the rickshaw 10% of the way towards it each frame. You can still drive off-road; it just feels guided.
+**Lane keeping** (`Rickshaw::steerToLane`): while you drive along a road, the driver steers gently to its centre line (within 75 units). Diagonals are never corrected, so you can go around a pothole or leave the road. Open ground is slower: 65% of the road speed.
 
 ### 45 buildings
 
@@ -150,31 +151,42 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 - **Halls:** Lalon Shah, Amar Ekushey, Shaheed Smriti, Rashid
 - **Gates:** Main, 2nd, Pocket (South), Pocket (North)
 
-**Collision rule:** buildings whose name contains `Gate`, `Library`, `Minar`, `Chattar` or `Square` are passable, so you can drive through the gates, the library area and the monuments. Everything else blocks the rickshaw.
+**Collision rule:** buildings whose name contains `Gate`, `Library`, `Minar`, `Chattar` or `Square` are passable, so you can drive through the gates, the library area and the monuments. Everything else blocks the rickshaw, and so do the ponds; caught on a corner, the driver steers around it. The rule is `buildCampusWalls` in `src/Campus.cpp`.
 
 ### Terrain & decor
 
 - 3 grass zones, 5 ponds/lakes with a shimmer stripe, 2 gardens (Mango, Litchi), 3 play grounds
 - 63 trees, 24 lamp posts, 6 benches, 6 flower beds, a zebra crossing
 - 4 direction signs ("HALLS ->", "CSE ->", 2 x "LIBRARY ->")
-- 9 road hazards: 5 potholes (15 damage) and 4 speed breakers (5 damage), at most one hit per second
+- 9 road hazards: 5 potholes (15 damage) and 4 speed breakers (5 damage), at most one hit per second, and only while moving
 
 ---
 
 ## The Rickshaw
 
-Implemented in `src/Rickshaw.cpp` / `include/Rickshaw.h`.
+Driving is in `src/Rickshaw.cpp` / `include/Rickshaw.h`, the drawing in `src/RickshawModel.cpp`.
 
 ### Movement
 
-- `W A S D` or arrow keys move in 8 directions (diagonals are normalised); the rickshaw turns smoothly to face its direction
-- Base speed 200 units/s; driving burns 2 fuel/s
+- `W A S D` or arrow keys choose one of 8 directions; the rickshaw steers there in a curve. It slows down for a sharp corner, and the opposite key makes a U-turn
+- It takes about a second to reach full speed. When you let go of the keys it rolls to a stop
+- Base speed 200 units/s; driving burns 2 fuel/s, rolling burns nothing
 - `Left Shift` while driving boosts speed x1.5 and burns an extra 1.5 fuel/s (Shift alone while standing still does nothing)
 - Turbo multiplies speed x2.5 while it is active
+- A pothole or speed breaker costs 40% of the speed as well as the damage
+- The motion is worked out in steps of at most 1/120 s, so it is the same at any frame rate
 - The rickshaw stays inside the campus bounds
 - At 0 fuel the rickshaw stops until you press `R` (mechanic: full fuel and hull)
 - Fuel is shown as a percentage of your tank, so an upgraded tank still reads 0-100%
 - The world only runs while a mission is on screen; starting any mission puts the rickshaw back at the main gate, repaired
+
+### Looks
+
+- The rickshaw is built from parts placed in 3D (three wheels, painted carriage, folding hood, driver) and projected onto the map, so it looks right from every heading
+- The wheels turn with the distance covered, the front wheel and handlebar steer, and the driver pedals only while a drive key is held
+- The body leans back when speeding up, forward when braking and outwards in a turn, and it shakes on open ground
+- The passenger sits on the back seat with the hood folded back; without one the hood is up
+- Dust and wheel marks on open ground, wind streaks while boosting, and a headlight in the afternoon and at night
 
 ### Upgrades (bought in the Garage, applied at the start of every mission)
 
@@ -291,7 +303,7 @@ username passwordHash earnings unlockedMission highScore speed fuel armor turbo 
 
 Implemented in `src/SoundManager.cpp`.
 
-- Engine rumble and wind noise are synthesized at start-up and loop while you drive; the engine pitch rises when boosting
+- Engine rumble and wind noise are synthesized at start-up and loop while you drive; the engine pitch and volume follow the real speed, and the pitch rises further when boosting
 - One-shot effects: click, success, error, pickup, damage, turbo, mission complete
 - Background music streams from `assets/bg music.mp3` (the game runs silently if it is missing)
 - Engine and wind stop when paused, on game over, on overlays and in menus
@@ -485,7 +497,8 @@ KUET-Rickshaw-Rush/
 │   ├── PasswordHash.cpp     # Argon2id hashing (libsodium) + legacy migration
 │   ├── SafeFile.cpp         # Atomic file replace + safe reading
 │   ├── Campus.cpp           # Campus map: buildings & road network
-│   ├── Rickshaw.cpp         # Player vehicle: drawing, movement, stats
+│   ├── Rickshaw.cpp         # Player vehicle: movement, dust, stats
+│   ├── RickshawModel.cpp    # Draws the rickshaw, driver and passenger
 │   ├── Passenger.cpp        # Passengers and pickup
 │   ├── Environment.cpp      # Sky / time-of-day layer
 │   ├── Constants.cpp        # Global constants
@@ -496,7 +509,7 @@ KUET-Rickshaw-Rush/
 │   ├── Campus.h             # Campus geometry
 │   ├── Missions.h           # PassengerMission, Mission1-5, CustomMission
 │   ├── MissionFlow.h        # Mission index guard
-│   ├── Rickshaw.h, Passenger.h, Environment.h, Minimap.h
+│   ├── Rickshaw.h, RickshawModel.h, Passenger.h, Environment.h, Minimap.h
 │   ├── GameObject.h / Vehicle.h / Interfaces.h   # Base classes
 │   ├── CustomExceptions.h   # Fuel/time checks
 │   ├── SoundManager.h

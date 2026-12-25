@@ -103,4 +103,55 @@ std::vector<CampusRoad> buildCampusRoads() {
     return roads;
 }
 
+std::vector<CampusPond> buildCampusPonds() {
+    return {
+        { 75,  520, 155, 230, "Lake"},
+        {1305,  490, 130, 110, "Pond"},
+        {1510, 1260, 160, 145, "Pond"},
+        {1055, 1195, 110, 100, "Pond"},
+        { 620,  920, 100,  80, "Pond"},
+    };
+}
+
+static bool isDrivable(const CampusBuilding& building) {
+    for (const char* open : {"Gate", "Library", "Minar", "Chattar", "Square"})
+        if (building.name.find(open) != std::string::npos) return true;
+    return false;
+}
+
+// The parts of an area that are left around a road running over it
+static std::vector<sf::FloatRect> cutOut(const sf::FloatRect& area, const sf::FloatRect& road) {
+    const auto cut = area.findIntersection(road);
+    if (!cut) return {area};
+    const float right = area.position.x + area.size.x, bottom = area.position.y + area.size.y;
+    const float cutRight = cut->position.x + cut->size.x, cutBottom = cut->position.y + cut->size.y;
+    const sf::FloatRect parts[] = {
+        {area.position, {area.size.x, cut->position.y - area.position.y}},
+        {{area.position.x, cutBottom}, {area.size.x, bottom - cutBottom}},
+        {{area.position.x, cut->position.y}, {cut->position.x - area.position.x, cut->size.y}},
+        {{cutRight, cut->position.y}, {right - cutRight, cut->size.y}},
+    };
+    std::vector<sf::FloatRect> left;
+    for (const auto& part : parts)
+        if (part.size.x > 0.f && part.size.y > 0.f) left.push_back(part);
+    return left;
+}
+
+std::vector<sf::FloatRect> buildCampusWalls() {
+    std::vector<sf::FloatRect> walls;
+    for (const auto& b : buildCampusBuildings())
+        if (!isDrivable(b)) walls.push_back({{b.x, b.y}, {b.width, b.height}});
+
+    std::vector<sf::FloatRect> water;
+    for (const auto& p : buildCampusPonds()) water.push_back({{p.x, p.y}, {p.width, p.height}});
+    for (const auto& r : buildCampusRoads()) {
+        std::vector<sf::FloatRect> left;
+        for (const auto& area : water)
+            for (const auto& part : cutOut(area, {{r.x, r.y}, {r.width, r.height}})) left.push_back(part);
+        water = left;
+    }
+    walls.insert(walls.end(), water.begin(), water.end());
+    return walls;
+}
+
 }
