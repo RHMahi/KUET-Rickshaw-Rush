@@ -232,7 +232,7 @@ namespace KUET {
         float basePitch = 0.9f + speedFrac * 0.6f;
         float pitch = boosting ? basePitch * 1.28f : basePitch;
         engineSound->setPitch(pitch);
-        engineSound->setVolume(engineVolume() * (boosting ? 1.25f : 1.0f));
+        engineSound->setVolume(engineVolume() * (0.35f + 0.65f * speedFrac) * (boosting ? 1.25f : 1.0f));
     }
 
     void SoundManager::startWind() {

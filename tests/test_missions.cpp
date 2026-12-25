@@ -60,11 +60,11 @@ TEST_CASE("arriving within 100 px completes the mission, then status 2 after 3 s
     m.Start(&r);
     m.setPassengerPicked();
 
-    r.setPosition(992.f + 101.f, 775.f);
+    r.placeAt(992.f + 101.f, 775.f);
     m.Update(0.1f, &r);
     CHECK_FALSE(m.isMissionCompletedFlag());
 
-    r.setPosition(992.f + 99.f, 775.f);
+    r.placeAt(992.f + 99.f, 775.f);
     m.Update(0.1f, &r);
     CHECK(m.isMissionCompletedFlag());
     CHECK(m.isPassengerDropped());
@@ -79,7 +79,7 @@ TEST_CASE("No Damage rule") {
     m.Start(&r);
     m.setPassengerPicked();
     m.recordDamage(5);
-    r.setPosition(m.getTargetX(), m.getTargetY());
+    r.placeAt(m.getTargetX(), m.getTargetY());
     m.Update(0.1f, &r);
     CHECK(m.getStatus() == 3);
     CHECK_FALSE(m.isMissionCompletedFlag());
@@ -97,7 +97,7 @@ TEST_CASE("Fuel rule compares the percentage of the tank with the threshold") {
     // Base 100-unit tank with 49 left: 49% -> fail
     m.Start(&r);
     m.setPassengerPicked();
-    r.setPosition(m.getTargetX(), m.getTargetY());
+    r.placeAt(m.getTargetX(), m.getTargetY());
     r.setMaxFuel(49.f);          // clamps current fuel to 49
     r.setMaxFuel(100.f);
     CHECK(r.getFuelPercent() == doctest::Approx(49.f));
@@ -122,7 +122,7 @@ TEST_CASE("Fuel rule with an upgraded tank uses the percentage, not raw units") 
     CHECK(r.getFuelPercent() == doctest::Approx(40.f));
     m.Start(&r);
     m.setPassengerPicked();
-    r.setPosition(m.getTargetX(), m.getTargetY());
+    r.placeAt(m.getTargetX(), m.getTargetY());
     m.Update(0.1f, &r);
     CHECK(m.getStatus() == 3);
 
@@ -143,7 +143,7 @@ TEST_CASE("No Boost rule") {
     m.Start(&r);
     m.setPassengerPicked();
     m.recordBoost();
-    r.setPosition(m.getTargetX(), m.getTargetY());
+    r.placeAt(m.getTargetX(), m.getTargetY());
     m.Update(0.1f, &r);
     CHECK(m.getStatus() == 3);
 }
@@ -153,7 +153,7 @@ TEST_CASE("Mission 5 needs every rule at once") {
     Mission5 m;
     m.Start(&r);
     m.setPassengerPicked();
-    r.setPosition(m.getTargetX(), m.getTargetY());
+    r.placeAt(m.getTargetX(), m.getTargetY());
     m.Update(0.1f, &r);
     CHECK(m.isMissionCompletedFlag());
 }
@@ -168,7 +168,7 @@ TEST_CASE("custom missions keep the builder's choices") {
     CHECK(c.getTimeLimit() == doctest::Approx(45.f));
     c.Start(&r);
     c.setPassengerPicked();
-    r.setPosition(900.f, 800.f);
+    r.placeAt(900.f, 800.f);
     c.Update(0.1f, &r);
     CHECK(c.isMissionCompletedFlag());
 }

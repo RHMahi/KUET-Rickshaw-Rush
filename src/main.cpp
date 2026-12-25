@@ -26,52 +26,8 @@ struct Obstacle {
     int damage;
 };
 
-// Pond
-struct Pond {
-    float x, y, width, height;
-    std::string label;
-};
-
 // Road network segment (matches the drawn roads; shared from Campus.cpp)
 using RoadSegment = CampusRoad;
-
-// Returns the closest point on a road's center-line to (px, py)
-sf::Vector2f nearestRoadCenter(const RoadSegment& r, float px, float py) {
-    if (r.isVertical) {
-        float laneX = r.x + r.width * 0.5f;
-        float cly = std::max(r.y, std::min(py, r.y + r.height));
-        return sf::Vector2f(laneX, cly);
-    } else {
-        float laneY = r.y + r.height * 0.5f;
-        float clx = std::max(r.x, std::min(px, r.x + r.width));
-        return sf::Vector2f(clx, laneY);
-    }
-}
-
-// Soft road-snap: gently pull a moving vehicle toward the nearest road center-line.
-void applyRoadSnap(Rickshaw& rk, const std::vector<RoadSegment>& roads,
-                   float snapRadius, float strength, bool moving) {
-    if (!moving) return;
-    float bestD2 = snapRadius * snapRadius;
-    sf::Vector2f bestTarget;
-    bool found = false;
-    float px = rk.getX(), py = rk.getY();
-    for (const auto& r : roads) {
-        sf::Vector2f t = nearestRoadCenter(r, px, py);
-        float dx = t.x - px, dy = t.y - py;
-        float d2 = dx * dx + dy * dy;
-        if (d2 < bestD2) {
-            found = true;
-            bestD2 = d2;
-            bestTarget = t;
-        }
-    }
-    if (found) {
-        float nx = px + (bestTarget.x - px) * strength;
-        float ny = py + (bestTarget.y - py) * strength;
-        rk.setPosition(nx, ny);
-    }
-}
 
 // tree draw
 static void drawTree(sf::RenderWindow& w, float x, float y, sf::Color leafCol = sf::Color(34,139,34)) {
@@ -222,9 +178,12 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     const float WORLD_WIDTH   = 2000.f;
     const float WORLD_HEIGHT  = 1500.f;
 
+    sf::ContextSettings smoothEdges;
+    smoothEdges.antiAliasingLevel = 4;   // SFML picks the nearest level the PC supports
     sf::RenderWindow window(
         sf::VideoMode(sf::Vector2u(WINDOW_WIDTH, WINDOW_HEIGHT)),
-        "KUET Rickshaw Rush - Full Campus Map");
+        "KUET Rickshaw Rush - Full Campus Map",
+        sf::Style::Default, sf::State::Windowed, smoothEdges);
     window.setFramerateLimit(60);
     std::cout << "[OK] Window created: " << WINDOW_WIDTH << "x" << WINDOW_HEIGHT << "\n";
     SoundManager::init();
@@ -237,6 +196,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
 
     sf::View camera(sf::FloatRect(sf::Vector2f(0, 0),
                                   sf::Vector2f(WINDOW_WIDTH, WINDOW_HEIGHT)));
+    sf::Vector2f cameraLead;    // how far the camera looks ahead of the rickshaw
 
     // Font
     sf::Font font;
@@ -286,6 +246,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
 
     // Road network (shared with the Custom Mission builder; must match the draw loop)
     vector<RoadSegment> roads = buildCampusRoads();
+    player->setRoads(roads);
     cout << "[OK] " << roads.size() << " road segments loaded\n";
 
     // Minimap
@@ -300,13 +261,8 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
   
     // PONDS implement
   
-    vector<Pond> ponds = {
-        { 75,  520, 155, 230, "Lake"},
-        {1305,  490, 130, 110, "Pond"},
-        {1510, 1260, 160, 145, "Pond"},
-        {1055, 1195, 110, 100, "Pond"},
-        { 620,  920, 100,  80, "Pond"},
-    };
+    vector<CampusPond> ponds = buildCampusPonds();
+    const vector<sf::FloatRect> walls = buildCampusWalls();
     cout << "[OK] " << ponds.size() << " ponds loaded\n";
 
   
@@ -477,6 +433,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     };
     auto nextMission = [&]() {
         waitingForNextMission = false;
+        player->stop();
         currentMissionIdx++;
         if (currentMissionIdx < (int)missions.size()) {
             missions[currentMissionIdx]->Start(player);
@@ -497,6 +454,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     auto retryMission = [&]() {
         isGameOver = false;
         waitingForNextMission = false;
+        player->stop();
         Mechanic::repair(*player);
         SoundManager::play(SFX::Click);
         if (isCustomMission) {
@@ -554,7 +512,8 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
                 helpOpen = false;
                 // Every mission starts from the main gate with a fresh rickshaw
                 // and all story passengers back at their pickup spots.
-                player->setPosition(1805.f, 1370.f);
+                player->placeAt(1805.f, 1370.f);
+                cameraLead = {0.f, 0.f};
                 for (auto& pc : passengers) pc->reset();
                 Mechanic::repair(*player);
                 applyUpgradesToPlayer();
@@ -681,7 +640,7 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             currentMissionIdx = 0;
             isCustomMission = false;
             totalScore = 0;
-            player->setPosition(1805.f, 1370.f);
+            player->placeAt(1805.f, 1370.f);
             Mechanic::repair(*player);
             showScreen(new DashboardScreen());
             cout << "[MENU] Back at Dashboard. Pick a mission (1-5), press C for a custom mission, or open the Garage (U).\n";
@@ -718,21 +677,12 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
         if (simulating) {
 
-            // Engine / ambient sound based on movement + boost
+            // Engine / ambient sound follows the real speed, so it fades as the rickshaw rolls out
             {
-                bool moving = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)
-                           || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)
-                           || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)
-                           || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)
-                           || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)
-                           || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down)
-                           || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left)
-                           || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right);
-                bool boosting = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift);
-                float speedFrac = moving ? 1.0f : 0.0f;
-                SoundManager::setEngine(speedFrac, boosting && moving);
+                float speedFrac = player->getSpeedFraction();
+                SoundManager::setEngine(speedFrac, player->isBoosting());
                 // wind layer audible only at speed
-                if (moving) SoundManager::startWind();
+                if (speedFrac > 0.5f) SoundManager::startWind();
                 else SoundManager::stopWind();
             }
             
@@ -742,6 +692,7 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
 
             if (outOfFuel) {
                 // outoffuel-> Repair 
+                player->stop();
                 uiText.setString("Chacha, tel shesh!\n[Press R to Repair]");
                 if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::R)) {
                     Mechanic::repair(*player);
@@ -754,59 +705,21 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
                 isGameOver = true;
             } 
 else {
-                bool rfMoving = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)
-                             || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)
-                             || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)
-                             || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)
-                             || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up)
-                             || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down)
-                             || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left)
-                             || sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right);
                 player->update(dt);
                 env.update(dt);
 
-                // Soft road-follow: gently keep the rickshaw on the road network
-                applyRoadSnap(*player, roads, 60.f, 0.10f, rfMoving);
+                // Building and pond collision (gates, libraries, and open plazas are passable)
+                for (const auto& wall : walls) player->pushOutOf(wall);
 
                 sf::FloatRect pb = player->getBounds();
-
-                // Building collision (gates, libraries, and open plazas are passable)
-                for (const auto& b : buildings) {
-                    if (b.name.find("Gate") != std::string::npos
-                        || b.name.find("Library") != std::string::npos
-                        || b.name.find("Minar") != std::string::npos
-                        || b.name.find("Chattar") != std::string::npos
-                        || b.name.find("Square") != std::string::npos)
-                        continue;
-                    sf::FloatRect bb(sf::Vector2f(b.x, b.y), sf::Vector2f(b.width, b.height));
-                    if (pb.findIntersection(bb)) {
-                        float overlapLeft   = (pb.position.x + pb.size.x) - bb.position.x;
-                        float overlapRight  = (bb.position.x + bb.size.x) - pb.position.x;
-                        float overlapTop    = (pb.position.y + pb.size.y) - bb.position.y;
-                        float overlapBottom = (bb.position.y + bb.size.y) - pb.position.y;
-
-                        float minOverlapX = std::min(overlapLeft, overlapRight);
-                        float minOverlapY = std::min(overlapTop, overlapBottom);
-
-                        if (minOverlapX < minOverlapY) {
-                            if (overlapLeft < overlapRight)
-                                player->setPosition(player->getX() - overlapLeft, player->getY());
-                            else
-                                player->setPosition(player->getX() + overlapRight, player->getY());
-                        } else {
-                            if (overlapTop < overlapBottom)
-                                player->setPosition(player->getX(), player->getY() - overlapTop);
-                            else
-                                player->setPosition(player->getX(), player->getY() + overlapBottom);
-                        }
-                    }
-                }
 
                 // Obstacle collision
                 for (const auto& obs : obstacles) {
                     sf::FloatRect ob(sf::Vector2f(obs.x - 15, obs.y - 10), sf::Vector2f(30, 20));
-                    if (pb.findIntersection(ob) && lastDamageTime > 1.0f) {
+                    // Only wheels that roll over it take the hit, not a parked rickshaw
+                    if (pb.findIntersection(ob) && lastDamageTime > 1.0f && player->getSpeed() > 30.f) {
                         player->takeDamage(obs.damage);
+                        player->hitBump();
                         lastDamageTime = 0.f;
                         SoundManager::play(SFX::Damage);
                         cout << "[DAMAGE] Hit " << obs.type << "! Health: " 
@@ -860,8 +773,13 @@ else {
             }
         }
         // Camera
-        if (!waitingForNextMission && !isGameOver)
-            camera.setCenter(sf::Vector2f(player->getX(), player->getY()));
+        if (!waitingForNextMission && !isGameOver) {
+            // Glides after the rickshaw and looks a little ahead of it
+            sf::Vector2f ahead = player->getVelocity() * 0.3f;
+            if (ahead.length() > 90.f) ahead *= 90.f / ahead.length();
+            cameraLead += (ahead - cameraLead) * (1.f - std::exp(-3.f * dt));
+            camera.setCenter(sf::Vector2f(player->getX(), player->getY()) + cameraLead + player->getShake());
+        }
         window.setView(camera);
 
                       
@@ -1156,6 +1074,8 @@ else {
             }
 
             // 14. PLAYER
+            player->setPassengerAboard(activeMission && activeMission->isPassengerPicked());
+            player->setTimeOfDay(env.getCurrentTime());
             player->draw(window);
 
             // 15. MINIMAP
