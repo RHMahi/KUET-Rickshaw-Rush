@@ -130,7 +130,7 @@ void ensureContext()
     attributes.alpha                 = false;
     attributes.depth                 = false;
     attributes.stencil               = false;
-    attributes.antialias             = false;   // the desktop game doesn't use it either
+    attributes.antialias             = true;    // smooth edges, as in the desktop game
     attributes.preserveDrawingBuffer = true;    // F12 screenshots read the last frame
     const auto context = emscripten_webgl_create_context("#canvas", &attributes);
     if (context <= 0)
