@@ -27,13 +27,24 @@ const Accounts = (() => {
     return fetch(API, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(15000), ...options });
   }
 
+  // Progress from before the special rides has no stars at the end
+  const full = (progress) => (progress.split(' ').length === 8 ? `${progress} 0` : progress);
+  // The better of two results for each of the six rides, two bits each
+  function bestStars(a, b) {
+    let stars = 0;
+    for (let ride = 0; ride < 12; ride += 2) stars |= Math.max((a >> ride) & 3, (b >> ride) & 3) << ride;
+    return stars;
+  }
+
   // Progress made here that never reached the server is added to what the server has
   function merge(here, there, name) {
-    if (!here || here === synced[name]) return there;
-    const mine = here.split(' ').map(Number), theirs = there.split(' ').map(Number);
+    const known = full(synced[name] ?? '');
+    if (!here || full(here) === known) return there;
+    const mine = full(here).split(' ').map(Number), theirs = there.split(' ').map(Number);
     const best = theirs.map((n, i) => Math.max(n, mine[i]));
-    if (synced[name] === there) best[0] = mine[0]; // the server has nothing new, so spent TK stay spent
+    if (known === there) best[0] = mine[0]; // the server has nothing new, so spent TK stay spent
     best[7] = mine[7]; // paint is a choice, not a level
+    best[8] = bestStars(mine[8], theirs[8]);
     return best.join(' ');
   }
 
@@ -44,6 +55,7 @@ const Accounts = (() => {
       response = await post(registering ? { action: 'register', name, password } : { action: 'login', name, password, progress, board });
       if (!response.ok) throw new Error(`The account server answered ${response.status}`);
       const found = await response.json();
+      found.progress = full(found.progress);
       session = { name: found.name, key: found.session, sent: stateOf(found.progress, found.board?.times) };
       Leaderboard.adopt(found.name, found.board);
       account = `${found.name} ${merge(progress, found.progress, found.name)}`;

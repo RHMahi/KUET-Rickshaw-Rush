@@ -49,6 +49,7 @@ const Controller = (() => {
   let screen = 'Login';
   let pad = 'typing'; // typing, drive or none
   let shift = false;
+  let special = false; // in a special ride: no turbo, and its own time of day
   let driving = true; // false on the pause menu and the result panels
 
   // ---- Key events ----
@@ -243,19 +244,23 @@ const Controller = (() => {
   }
   // Only offer what the current moment can use, and light up the way forward
   function setMoment(moment) {
-    const paused = moment === 'paused';
+    const paused = moment === 'paused', briefing = moment === 'briefing';
     driving = moment === 'driving';
     updatePause();
-    const ended = moment === 'failed' || moment === 'complete' || moment === 'finished';
+    const ended = !['driving', 'paused'].includes(moment);
     action.menu.hidden = action.quit.hidden = !paused;
-    action.repair.hidden = moment !== 'driving' && moment !== 'failed';
-    action.turbo.hidden = action.pickUp.hidden = action.boost.hidden = moment !== 'driving';
-    action.pause.hidden = action.help.hidden = action.time.hidden = ended;
-    action.next.hidden = moment !== 'complete';
+    action.repair.hidden = moment !== 'driving' && moment !== 'failed' && !(special && moment === 'complete');
+    action.turbo.hidden = special || moment !== 'driving';
+    action.pickUp.hidden = action.boost.hidden = moment !== 'driving';
+    action.pause.hidden = action.help.hidden = ended;
+    action.time.hidden = ended || special;
+    action.next.hidden = !(special ? ended : moment === 'complete' || moment === 'all done');
     action.exit.hidden = !ended;
     action.pause.textContent = paused ? 'Resume' : 'Pause';
-    action.repair.textContent = moment === 'failed' ? 'Retry' : 'Repair';
-    action.next.classList.toggle('next-step', moment === 'complete');
+    action.repair.textContent = ended ? (moment === 'failed' ? 'Retry' : 'Again') : 'Repair';
+    action.next.textContent = briefing ? 'Start' : moment === 'all done' ? 'Special rides' : special ? 'Rides' : 'Next';
+    action.exit.textContent = briefing ? 'Back' : 'Dashboard';
+    action.next.classList.toggle('next-step', briefing || moment === 'complete' || moment === 'all done');
     action.repair.classList.toggle('next-step', moment === 'failed');
     action.exit.classList.toggle('next-step', moment === 'finished');
   }
@@ -269,9 +274,12 @@ const Controller = (() => {
 
   // The game reports what happens on its console; use that to show the right keys
   function onGameLog(line) {
-    if (/^\[MISSION\]|^\[CUSTOM\]|^\[PAUSE\] Game resumed/.test(line)) setMoment('driving');
+    if (/^\[(BRIEFING|MISSION|CUSTOM)\]/.test(line)) special = line.includes('] Special ride ');
+    if (line.startsWith('[BRIEFING]')) setMoment('briefing');
+    else if (/^\[MISSION\]|^\[CUSTOM\]|^\[PAUSE\] Game resumed/.test(line)) setMoment('driving');
     else if (line.startsWith('[PAUSE] Game paused')) setMoment('paused');
-    else if (/^\[COMPLETE\] (Mission 5|Custom)|^\[GAME\] All missions/.test(line)) setMoment('finished');
+    else if (/^\[COMPLETE\] Mission 5/.test(line)) setMoment('all done');
+    else if (/^\[COMPLETE\] Custom/.test(line)) setMoment('finished');
     else if (line.startsWith('[COMPLETE]')) setMoment('complete');
     else if (line.startsWith('[FAILED]')) setMoment('failed');
   }
