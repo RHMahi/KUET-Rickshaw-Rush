@@ -139,6 +139,12 @@ void Passenger::draw(sf::RenderWindow& window) {
     }
 }
 
+void Passenger::dress(sf::Color shirt, sf::Color trousers) {
+    torso.setFillColor(shirt);
+    legL.setFillColor(trousers);
+    legR.setFillColor(trousers);
+}
+
 void Passenger::pickUp() {
     isPickedUp = true;
     pickupPrompt = false;

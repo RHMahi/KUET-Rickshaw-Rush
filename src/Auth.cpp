@@ -3,6 +3,7 @@
 #include "../include/SoundManager.h"
 #include "../include/PasswordHash.h"
 #include "../include/SafeFile.h"
+#include "../include/SpecialMissions.h"
 #include "../include/Ui.h"
 #include <cmath>
 #include <bits/stdc++.h>
@@ -16,10 +17,11 @@ namespace KUET {
 
     UserProfile::UserProfile()
         : totalEarnings(0), unlockedMission(1), highestScore(0),
-          speedUpgrade(0), fuelUpgrade(0), armorUpgrade(0), turboUpgrade(0), paintIndex(0) {}
-    UserProfile::UserProfile(string u, string h, int e, int m, int s, int spd, int f, int ar, int tb, int pnt)
+          speedUpgrade(0), fuelUpgrade(0), armorUpgrade(0), turboUpgrade(0), paintIndex(0),
+          specialStars(0) {}
+    UserProfile::UserProfile(string u, string h, int e, int m, int s, int spd, int f, int ar, int tb, int pnt, int stars)
         : username(u), passwordHash(h), totalEarnings(e), unlockedMission(m), highestScore(s),
-          speedUpgrade(spd), fuelUpgrade(f), armorUpgrade(ar), turboUpgrade(tb), paintIndex(pnt) {}
+          speedUpgrade(spd), fuelUpgrade(f), armorUpgrade(ar), turboUpgrade(tb), paintIndex(pnt), specialStars(stars) {}
 
     string UserProfile::getUsername() const { return username; }
     string UserProfile::getPasswordHash() const { return passwordHash; }
@@ -48,10 +50,22 @@ namespace KUET {
     void UserProfile::setTurboUpgrade(int v) { turboUpgrade = v ? 1 : 0; }
     void UserProfile::setPaintIndex(int v) { paintIndex = v < 0 ? 0 : (v > 4 ? 4 : v); }
 
+    bool UserProfile::hasSpecials() const { return unlockedMission >= SpecialsUnlockedAt; }
+    int UserProfile::getStars(SpecialRide ride) const { return specialStars >> (2 * (int)ride) & 3; }
+    int UserProfile::getAllStars() const {
+        int sum = 0;
+        for (int i = 0; i < SpecialRideCount; ++i) sum += getStars((SpecialRide)i);
+        return sum;
+    }
+    void UserProfile::recordStars(SpecialRide ride, int stars) {
+        if (stars > 3) stars = 3;
+        if (stars > getStars(ride)) specialStars += (stars - getStars(ride)) << (2 * (int)ride);
+    }
+
     // ===================== Account file helpers =====================
     //
     // users.txt holds one account per line, fields separated by spaces:
-    //   username secret earnings unlockedMission score speed fuel armor turbo paint
+    //   username secret earnings unlockedMission score speed fuel armor turbo paint specialStars
     // "secret" is an Argon2id hash string; accounts created before hashing still
     // hold the old bitset encoding until their next successful login.
 
@@ -60,12 +74,16 @@ namespace KUET {
             string username, secret;
             int e = 0, m = 1, s = 0;
             int spd = 0, fuel = 0, ar = 0, tb = 0, pnt = 0;
+            int stars = 0;
         };
 
         void readProgress(istream& in, UserRecord& r) {
             in >> r.e >> r.m >> r.s;
             // Extended upgrade fields (backward compatible: default 0 if absent)
             in >> r.spd >> r.fuel >> r.ar >> r.tb >> r.pnt;
+            // Added with the special rides
+            in >> r.stars;
+            if (r.stars < 0 || r.stars >= 1 << (2 * SpecialRideCount)) r.stars = 0;
         }
 
         // Parses one line; returns false for lines without username + secret.
@@ -82,7 +100,7 @@ namespace KUET {
                << " " << u.getHighestScore()
                << " " << u.getSpeedUpgrade() << " " << u.getFuelUpgrade()
                << " " << u.getArmorUpgrade() << " " << u.getTurboUpgrade()
-               << " " << u.getPaintIndex();
+               << " " << u.getPaintIndex() << " " << u.getPackedStars();
             return os.str();
         }
 
@@ -91,7 +109,7 @@ namespace KUET {
         }
 
         UserProfile profileOf(const UserRecord& r) {
-            return UserProfile(r.username, r.secret, r.e, r.m, r.s, r.spd, r.fuel, r.ar, r.tb, r.pnt);
+            return UserProfile(r.username, r.secret, r.e, r.m, r.s, r.spd, r.fuel, r.ar, r.tb, r.pnt, r.stars);
         }
 
         string firstToken(const string& line) {
@@ -260,6 +278,12 @@ namespace KUET {
     bool AuthManager::saveUpgrades() {
         if (!isLoggedIn) return false;
         return saveProgress(0, currentUser.getUnlockedMission(), currentUser.getHighestScore());
+    }
+
+    bool AuthManager::saveSpecialRide(SpecialRide ride, int stars, int fare) {
+        if (!isLoggedIn) return false;
+        currentUser.recordStars(ride, stars);
+        return saveProgress(fare, currentUser.getUnlockedMission(), currentUser.getHighestScore());
     }
 
     namespace {
@@ -469,6 +493,7 @@ namespace KUET {
             if (digit >= 1 && digit <= 5) chosen = Mission1 + digit - 1;
             else if (kp->code == sf::Keyboard::Key::U || kp->code == sf::Keyboard::Key::G) chosen = Garage;
             else if (kp->code == sf::Keyboard::Key::C) chosen = CustomRide;
+            else if (kp->code == sf::Keyboard::Key::S) chosen = Specials;
         }
         if (chosen == Ui::Hotspots::None) return this;
 
@@ -486,8 +511,44 @@ namespace KUET {
         SoundManager::play(SFX::Click);
         if (chosen == Garage) return new UpgradeScreen();
         if (chosen == CustomRide) return new CustomMissionScreen();
+        if (chosen == Specials) return new SpecialScreen();
         AuthManager::logout();
         return new LoginScreen();
+    }
+
+    // ===================== SPECIAL RIDES =====================
+
+    bool SpecialScreen::isOpening() {
+        const UserProfile& user = AuthManager::getCurrentUser();
+        return user.hasSpecials() && user.getAllStars() == 0;
+    }
+
+    ScreenState* SpecialScreen::handleInput(const sf::Event& event) {
+        int chosen = spots.handle(event);
+        if (const auto* kp = event.getIf<sf::Event::KeyPressed>()) {
+            const int digit = digitOf(kp->code);
+            if (digit >= 1 && digit <= SpecialRideCount) chosen = Ride1 + digit - 1;
+            else if (kp->code == sf::Keyboard::Key::Escape) chosen = Back;
+        }
+        if (chosen == Ui::Hotspots::None) return this;
+        if (chosen <= Ride6 && !AuthManager::getCurrentUser().hasSpecials()) {
+            SoundManager::play(SFX::Error);
+            noticeTimer = 3.0f;
+            return this;
+        }
+        SoundManager::play(SFX::Click);
+        if (chosen <= Ride6) return new PlayingScreen(static_cast<SpecialRide>(chosen - Ride1));
+        return new DashboardScreen();
+    }
+
+    ScreenState* SpecialScreen::update(float dt) {
+        animTimer += dt;
+        if (noticeTimer > 0.f) noticeTimer -= dt;
+        // A sound for each lock that falls (render() drops them at the same moments)
+        if (isOpening() && chimes < SpecialRideCount && animTimer > 0.6f + 0.22f * chimes) {
+            SoundManager::play(++chimes == SpecialRideCount ? SFX::Complete : SFX::Click);
+        }
+        return this;
     }
 
     // ===================== PLAYING SCREEN =====================

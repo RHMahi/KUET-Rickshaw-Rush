@@ -1,5 +1,5 @@
 import {
-  createSessions, hashOf, keyOf, newAccount, NEW_PROGRESS, readBoard, readName, readPassword, readProgress, same,
+  createSessions, hashOf, keyOf, newAccount, NEW_PROGRESS, readBoard, readName, readPassword, readProgress, same, withStars,
 } from './accounts.js';
 import { reply } from './reply.js';
 
@@ -76,7 +76,7 @@ export function createAccountHandler(store, secret, now = Date.now) {
     for (let i = 0; i < 3; i++) {
       const { account, version } = await store.load(key);
       if (!account || !sessions.isOpen(account, input.session)) return reply(request, 401, { error: 'Log in again.' });
-      const next = { ...account, progress, board: board ?? account.board, saved: now() };
+      const next = { ...account, progress: withStars(progress, account.progress), board: board ?? account.board, saved: now() };
       if (JSON.stringify([account.progress, account.board]) === JSON.stringify([next.progress, next.board])
         || await store.save(key, next, version)) return reply(request, 200, { saved: true });
     }

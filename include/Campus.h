@@ -38,6 +38,18 @@ const sf::Vector2f CampusSize(2000.f, 1500.f);    // the whole map, in world uni
 // but the gates, the library and the open plazas, which can be driven through
 std::vector<sf::FloatRect>  buildCampusWalls();
 
+// Things on the road that shake the rickshaw. Puddles only splash.
+struct CampusHazard {
+    enum class Kind { Pothole, Breaker, Puddle };
+    Kind kind;
+    sf::Vector2f at;            // the middle
+    int damage;
+    sf::Vector2f size{30.f, 20.f};
+
+    sf::FloatRect area() const { return {at - size / 2.f, size}; }
+};
+std::vector<CampusHazard>   buildCampusHazards();     // the ones that are always there
+
 }
 
 #endif

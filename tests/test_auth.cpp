@@ -2,6 +2,7 @@
 #include "TestUtil.h"
 #include "../include/Auth.h"
 #include "../include/PasswordHash.h"
+#include "../include/SpecialMissions.h"
 #include "../include/SafeFile.h"
 
 #include <sstream>
@@ -57,7 +58,7 @@ TEST_CASE_FIXTURE(AuthFixture, "register stores an Argon2id hash, never the pass
     CHECK(content.find(Password::legacyEncode("s3cret pass")) == std::string::npos);
 
     auto f = fields(lineFor(users, "driver1"));
-    REQUIRE(f.size() == 10);
+    REQUIRE(f.size() == 11);
     CHECK(f[1].rfind("$argon2id$", 0) == 0);
     CHECK(f[2] == "0");   // earnings
     CHECK(f[3] == "1");   // unlocked mission
@@ -100,6 +101,7 @@ TEST_CASE_FIXTURE(AuthFixture, "a username with spaces cannot inject a record fo
 
 TEST_CASE_FIXTURE(AuthFixture, "legacy accounts log in and are migrated to Argon2id") {
     // A record exactly as the old game wrote it, with progress and upgrades
+    // but without the stars of the special rides
     std::string legacy = "oldtimer " + Password::legacyEncode("pw1234") + " 420 4 330 2 1 3 1 4";
     std::string other = "neighbour " + Password::legacyEncode("theirs") + " 10 2 50 0 0 0 0 0";
     writeFile(users, legacy + "\n" + other + "\n");
@@ -119,10 +121,10 @@ TEST_CASE_FIXTURE(AuthFixture, "legacy accounts log in and are migrated to Argon
     CHECK(u.getPaintIndex() == 4);
 
     auto f = fields(lineFor(users, "oldtimer"));
-    REQUIRE(f.size() == 10);
+    REQUIRE(f.size() == 11);
     CHECK(f[1].rfind("$argon2id$", 0) == 0);
     CHECK(std::vector<std::string>(f.begin() + 2, f.end()) ==
-          std::vector<std::string>{"420", "4", "330", "2", "1", "3", "1", "4"});
+          std::vector<std::string>{"420", "4", "330", "2", "1", "3", "1", "4", "0"});
     CHECK(readFile(users).find(Password::legacyEncode("pw1234")) == std::string::npos);
 
     // The other (still legacy) account is byte-for-byte unchanged
@@ -212,7 +214,7 @@ TEST_CASE_FIXTURE(AuthFixture, "a users file deleted mid-session is recreated wi
     fs::remove(users);
     REQUIRE(AuthManager::saveProgress(60, 4, 60));
     auto f = fields(lineFor(users, "driver1"));
-    REQUIRE(f.size() == 10);
+    REQUIRE(f.size() == 11);
     CHECK(f[2] == "60");
     AuthManager::logout();
     CHECK(AuthManager::loginUser("driver1", "pw"));
@@ -250,4 +252,38 @@ TEST_CASE("UserProfile clamps and bookkeeping") {
     u.setArmorUpgrade(2);  CHECK(u.getArmorUpgrade() == 2);
     u.setTurboUpgrade(7);  CHECK(u.getTurboUpgrade() == 1);
     u.setPaintIndex(10);   CHECK(u.getPaintIndex() == 4);
+}
+
+TEST_CASE_FIXTURE(AuthFixture, "a special ride pays and keeps its best stars, but leaves the story alone") {
+    REQUIRE(AuthManager::registerUser("driver1", "pw"));
+    REQUIRE(AuthManager::loginUser("driver1", "pw"));
+    REQUIRE(AuthManager::saveProgress(415, 6, 415));
+    UserProfile& u = AuthManager::getCurrentUser();
+    CHECK(u.getAllStars() == 0);
+
+    REQUIRE(AuthManager::saveSpecialRide(SpecialRide::Rain, 2, 170));
+    REQUIRE(AuthManager::saveSpecialRide(SpecialRide::Vip, 3, 300));
+    REQUIRE(AuthManager::saveSpecialRide(SpecialRide::Rain, 1, 140));    // worse than before
+    REQUIRE(AuthManager::saveSpecialRide(SpecialRide::Exam, 1, 110));
+    CHECK(u.getTotalEarnings() == 415 + 170 + 300 + 140 + 110);
+    CHECK(u.getHighestScore() == 415);
+    CHECK(u.getUnlockedMission() == 6);
+
+    AuthManager::logout();
+    CHECK_FALSE(AuthManager::saveSpecialRide(SpecialRide::Tea, 3, 160));
+    REQUIRE(AuthManager::loginUser("driver1", "pw"));
+    const int stars[SpecialRideCount] = {1, 0, 2, 0, 0, 3};
+    for (int i = 0; i < SpecialRideCount; ++i) CHECK(AuthManager::getCurrentUser().getStars((SpecialRide)i) == stars[i]);
+    CHECK(AuthManager::getCurrentUser().getAllStars() == 6);
+    CHECK(fields(lineFor(users, "driver1")).back() == std::to_string(1 + 2 * 16 + 3 * 1024));
+}
+
+TEST_CASE_FIXTURE(AuthFixture, "stars that can't be real are not read") {
+    for (const char* stars : {" 4096", " -3", " many", ""}) {
+        writeFile(users, "driver1 " + Password::hash("pw") + " 10 6 50 0 0 0 0 0" + stars + "\n");
+        REQUIRE(AuthManager::loginUser("driver1", "pw"));
+        CHECK(AuthManager::getCurrentUser().getAllStars() == 0);
+        CHECK(AuthManager::getCurrentUser().getPaintIndex() == 0);
+        CHECK(AuthManager::getCurrentUser().hasSpecials());
+    }
 }

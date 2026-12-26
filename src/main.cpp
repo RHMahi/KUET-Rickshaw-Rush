@@ -14,6 +14,8 @@
 #include "../include/Hud.h"
 #include "../include/SoundManager.h"
 #include "../include/MissionFlow.h"
+#include "../include/Scenery.h"
+#include "../include/SpecialMissions.h"
 using namespace KUET;
 using namespace std;
 
@@ -23,13 +25,6 @@ extern "C" double web_hud_zoom();
 
 // Building structure (shared campus layout from Campus.cpp)
 using Building = CampusBuilding;
-
-// Obstacle structure 
-struct Obstacle {
-    std::string type;
-    float x, y;
-    int damage;
-};
 
 // Road network segment (matches the drawn roads; shared from Campus.cpp)
 using RoadSegment = CampusRoad;
@@ -236,10 +231,6 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     Environment env;
     env.setTime(0);
     ScreenState* currentState = new LoginScreen();
-    sf::Text uiText(font, "", 28);
-    uiText.setFillColor(sf::Color::White);
-    uiText.setOutlineThickness(1);
-    uiText.setOutlineColor(sf::Color::Black);
 
     // ── Player start Kuet main gate
     Rickshaw* player = new Rickshaw(1805.f, 1370.f);
@@ -284,17 +275,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
   
     // OBSTACLES
   
-    vector<Obstacle> obstacles = {
-        {"pothole",      1760, 1430, 15},
-        {"speed_breaker",1650, 1430,  5},
-        {"pothole",       700, 1430, 15},
-        {"speed_breaker", 880,  870,  5},
-        {"pothole",       490, 1430, 15},
-        {"speed_breaker",1050,  820,  5},
-        {"pothole",       390,  700, 15},
-        {"speed_breaker", 390,  400,  5},
-        {"pothole",      1600,  870, 15},
-    };
+    const vector<CampusHazard> obstacles = buildCampusHazards();
     cout << "[OK] " << obstacles.size() << " obstacles loaded\n";
 
 
@@ -332,21 +313,28 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     bool isCustomMission      = false;
     PassengerMission* customMission   = nullptr;
     Passenger*        customPassenger = nullptr;
+    unique_ptr<SpecialMission> special;       // the special ride being played, if any
+    vector<CampusHazard> specialHazards;      // everything on the road during it
+    bool briefing = false;                    // its panel is shown before it starts
+    bool newRecord = false;                   // it ended with more stars than ever before
     applyUpgradesToPlayer();
+
+    // The mission on screen: a special ride, a player-built one or a story mission
+    auto missionNow = [&]() -> PassengerMission* {
+        if (special) return special.get();
+        if (isCustomMission) return customMission;
+        return currentMissionIdx >= 0 && currentMissionIdx < (int)missions.size() ? missions[currentMissionIdx] : nullptr;
+    };
     missions[currentMissionIdx]->Start(player);
     cout << "[OK] Mission " << currentMissionIdx+1 << " started: " 
               << missions[currentMissionIdx]->getPassengerName() << "\n";
 
     player->setDamageCallback([&](int dmg) {
-        PassengerMission* ac = isCustomMission ? customMission
-                            : (currentMissionIdx >= 0 && currentMissionIdx < (int)missions.size())
-                                   ? missions[currentMissionIdx] : nullptr;
+        PassengerMission* ac = missionNow();
         if (ac && !waitingForNextMission) ac->recordDamage(dmg);
     });
     player->setBoostCallback([&]() {
-        PassengerMission* ac = isCustomMission ? customMission
-                            : (currentMissionIdx >= 0 && currentMissionIdx < (int)missions.size())
-                                   ? missions[currentMissionIdx] : nullptr;
+        PassengerMission* ac = missionNow();
         if (ac && !waitingForNextMission) ac->recordBoost();
     });
 
@@ -405,6 +393,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     bool  paused    = false;     // P/Esc pause menu
     bool  helpOpen  = false;     // H help / controls overlay
     bool  backToDashboard = false;
+    bool  toSpecials = false;    // leave for the special rides instead
 
     // Where the mouse was last seen (window pixels), and the pointer shape
     optional<sf::Vector2i> mousePixel;
@@ -450,23 +439,28 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
         backToDashboard = true;
         cout << "[MENU] Returning to Dashboard...\n";
     };
+    auto openSpecials = [&]() {
+        leaveMission();
+        toSpecials = true;
+    };
     auto nextMission = [&]() {
         waitingForNextMission = false;
         player->stop();
         currentMissionIdx++;
-        if (currentMissionIdx < (int)missions.size()) {
-            missions[currentMissionIdx]->Start(player);
-            SoundManager::play(SFX::Click);
-            cout << "[MISSION] Starting mission " << currentMissionIdx+1 
-                      << ": " << missions[currentMissionIdx]->getPassengerName() << "\n";
-        } else {
-            isGameOver = true;
-            SoundManager::play(SFX::Complete);
-            cout << "[GAME] All missions completed! Final Score: " << totalScore << "\n";
-        }
+        missions[currentMissionIdx]->Start(player);
+        SoundManager::play(SFX::Click);
+        cout << "[MISSION] Starting mission " << currentMissionIdx+1 
+                  << ": " << missions[currentMissionIdx]->getPassengerName() << "\n";
     };
-    // After the final mission there is nothing left to retry
+    auto isLastMission = [&]() { return currentMissionIdx + 1 == (int)missions.size(); };
+    auto startSpecial = [&]() {
+        briefing = false;
+        special->Start(player);
+        SoundManager::play(SFX::Click);
+        cout << "[MISSION] Special ride " << (int)special->ride + 1 << ": " << specialInfo(special->ride).name << "\n";
+    };
     auto canRetry = [&]() {
+        if (special) return true;
         return isCustomMission ? (customMission && customPassenger)
                                : isStoryMissionIndex(currentMissionIdx, missions.size());
     };
@@ -475,6 +469,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
         waitingForNextMission = false;
         player->stop();
         Mechanic::repair(*player);
+        if (special) return startSpecial();
         SoundManager::play(SFX::Click);
         if (isCustomMission) {
             customMission->Start(player);
@@ -537,7 +532,22 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
                 Mechanic::repair(*player);
                 applyUpgradesToPlayer();
 
-                if (ps->isCustomMission()) {
+                if (ps->getSpecial()) {
+                    // A special ride brings its own weather and has no turbo; the
+                    // rest of the garage's upgrades count
+                    currentMissionIdx = -1;
+                    isCustomMission = false;
+                    special = makeSpecial(*ps->getSpecial(), AuthManager::getCurrentUser().getPaintIndex());
+                    specialHazards = obstacles;
+                    specialHazards.insert(specialHazards.end(), special->hazards().begin(), special->hazards().end());
+                    special->Start(player);
+                    player->setTurbo(false);
+                    player->setGrip(special->rain() > 0.f ? 0.4f : 1.f);
+                    player->keepHoodUp(special->rain() > 0.f);
+                    env.setTime(special->darkness() > 0.f ? 2 : 0);
+                    briefing = true;
+                    cout << "[BRIEFING] Special ride " << (int)special->ride + 1 << ": " << specialInfo(special->ride).name << "\n";
+                } else if (ps->isCustomMission()) {
                     // Custom mission zeemon pickup + destination dashboard theke bachano hoyeche
                     currentMissionIdx = -1;
                     isCustomMission = true;
@@ -579,14 +589,22 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         auto key = [&](Key k) { return pressed && pressed->code == k; };
         auto clicked = [&](PanelButton b) { return playing->wasClicked(b); };
 
-        if (isGameOver) {
+        if (briefing) {
+            if (key(Key::Enter) || key(Key::Space) || clicked(PanelButton::StartRide)) startSpecial();
+            else if (key(Key::Escape) || clicked(PanelButton::Specials)) openSpecials();
+        } else if (special && (isGameOver || waitingForNextMission)) {
+            if (key(Key::R) || clicked(PanelButton::Retry)) retryMission();
+            else if (key(Key::Enter) || clicked(PanelButton::Specials)) openSpecials();
+            else if (key(Key::Escape) || clicked(PanelButton::Dashboard)) leaveMission();
+        } else if (isGameOver) {
             if (canRetry() && (key(Key::R) || clicked(PanelButton::Retry))) retryMission();
             else if (key(Key::Escape) || clicked(PanelButton::Dashboard)) leaveMission();
         } else if (waitingForNextMission) {
             if (key(Key::Escape) || clicked(PanelButton::Dashboard)) leaveMission();
-            else if (key(Key::Enter) || clicked(PanelButton::Next)) {
+            else if (key(Key::Enter) || clicked(PanelButton::Next) || clicked(PanelButton::Specials)) {
                 // Custom missions are one-shot rides: head back to the Dashboard
                 if (isCustomMission) leaveMission();
+                else if (isLastMission()) openSpecials();
                 else nextMission();
             }
         } else {
@@ -633,7 +651,7 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         }
         
         // U key to change time 
-        if (isPlayingNow && kp->code == sf::Keyboard::Key::U) {
+        if (isPlayingNow && !special && kp->code == sf::Keyboard::Key::U) {
             int timeMode = (env.getCurrentTime() + 1) % 3;
             env.setTime(timeMode);
             SoundManager::play(SFX::Click);
@@ -651,9 +669,17 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
                 customPassenger = nullptr;
                 customMission = nullptr;
             }
+            if (special) {
+                special.reset();
+                player->setGrip(1.f);
+                player->keepHoodUp(false);
+                env.setTime(0);
+                SoundManager::setRain(false);
+            }
             for (auto& pc : passengers) pc->reset();
             paused = false;
             helpOpen = false;
+            briefing = false;
             backToDashboard = false;
             isGameOver = false;
             waitingForNextMission = false;
@@ -662,20 +688,29 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             totalScore = 0;
             player->placeAt(1805.f, 1370.f);
             Mechanic::repair(*player);
-            showScreen(new DashboardScreen());
-            cout << "[MENU] Back at Dashboard. Pick a mission (1-5), press C for a custom mission, or open the Garage (U).\n";
+            if (toSpecials) {
+                showScreen(new SpecialScreen());
+                cout << "[MENU] Special rides. Pick one (1-6), or press Esc for the Dashboard.\n";
+            } else {
+                showScreen(new DashboardScreen());
+                cout << "[MENU] Back at Dashboard. Pick a mission (1-5), press C for a custom mission, or open the Garage (U).\n";
+            }
+            toSpecials = false;
         }
 
         // Steps that take time, such as logging in
         ScreenState* updated = currentState->update(dt);
         if (updated != currentState) showScreen(updated);
 
-        // Active mission/passenger: a story mission, or a player-built custom mission.
+        // Active mission/passenger: a story mission, a special ride, or a player-built custom mission.
         // Picked after the events above: Enter moves on to the next mission, and using
         // the finished one for the rest of the frame would complete the new one too.
         PassengerMission* activeMission = nullptr;
         Passenger* activePassenger = nullptr;
-        if (isCustomMission && customMission && customPassenger) {
+        if (special) {
+            activeMission = special.get();
+            activePassenger = &special->person();
+        } else if (isCustomMission && customMission && customPassenger) {
             activeMission = customMission;
             activePassenger = customPassenger;
         } else if (currentMissionIdx >= 0 && currentMissionIdx < (int)missions.size()) {
@@ -688,13 +723,14 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
         // Only simulate while a mission is on screen: menus must not drive the
         // hidden rickshaw, burn fuel or pick up passengers.
         bool inMission = (dynamic_cast<PlayingScreen*>(currentState) != nullptr);
-        bool simulating = inMission && !paused && !isGameOver && !waitingForNextMission
+        bool simulating = inMission && !paused && !isGameOver && !waitingForNextMission && !briefing
                           && activeMission && activePassenger;
         if (!simulating) {
             // Menus, pause and result panels: no engine or wind noise
             SoundManager::setEngine(0.0f, false);
             SoundManager::stopWind();
         }
+        if (special) SoundManager::setRain(special->rain() > 0.f && !paused);
         if (simulating) {
 
             // Engine / ambient sound follows the real speed, so it fades as the rickshaw rolls out
@@ -711,9 +747,8 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             bool timeOut = GameExceptionHandler::checkTimeError(activeMission->getStatus());
 
             if (outOfFuel) {
-                // outoffuel-> Repair 
+                // outoffuel-> Repair (the ride panel asks for it)
                 player->stop();
-                uiText.setString("Chacha, tel shesh!\n[Press R to Repair]");
                 if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::R)) {
                     Mechanic::repair(*player);
                     cout << "[REPAIR] Rickshaw repaired! Fuel: 100% | Health: 100%\n";
@@ -721,28 +756,45 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
             } 
             else if (timeOut) {
                 //timeup->gameover
-                uiText.setString("Time Up! Mission Failed!\nGAME OVER");
                 isGameOver = true;
             } 
 else {
-                player->update(dt);
+                if (special && special->isHeld()) player->drive(dt, {}, false);
+                else player->update(dt);
                 env.update(dt);
 
                 // Building and pond collision (gates, libraries, and open plazas are passable)
+                const float speedBefore = player->getSpeed();
                 for (const auto& wall : walls) player->pushOutOf(wall);
+                if (special && speedBefore - player->getSpeed() > SpecialMission::HardKnock) {
+                    SoundManager::play(SFX::Damage);
+                    special->knocked();
+                }
 
                 sf::FloatRect pb = player->getBounds();
 
+                // Special rides count the wheels, and forgive a slow roll over a speed breaker
+                if (special) {
+                    const CampusHazard* hit = lastDamageTime > 1.0f ? hazardUnder(*player, specialHazards, SpecialMission::GentleSpeed) : nullptr;
+                    if (hit) {
+                        player->takeDamage(hit->damage);
+                        player->hitBump();
+                        lastDamageTime = 0.f;
+                        SoundManager::play(SFX::Damage);
+                        special->bumped(*hit);
+                    }
+                }
+
                 // Obstacle collision
-                for (const auto& obs : obstacles) {
-                    sf::FloatRect ob(sf::Vector2f(obs.x - 15, obs.y - 10), sf::Vector2f(30, 20));
+                else for (const auto& obs : obstacles) {
+                    const sf::FloatRect ob = obs.area();
                     // Only wheels that roll over it take the hit, not a parked rickshaw
                     if (pb.findIntersection(ob) && lastDamageTime > 1.0f && player->getSpeed() > 30.f) {
                         player->takeDamage(obs.damage);
                         player->hitBump();
                         lastDamageTime = 0.f;
                         SoundManager::play(SFX::Damage);
-                        cout << "[DAMAGE] Hit " << obs.type << "! Health: " 
+                        cout << "[DAMAGE] Hit " << (obs.kind == CampusHazard::Kind::Pothole ? "pothole" : "speed_breaker") << "! Health: " 
                                   << player->getHealth() << "% | Damage: " << obs.damage << "\n";
                     }
                 }
@@ -750,7 +802,11 @@ else {
                 // Passenger pickup
                 PassengerMission* cm  = activeMission;
                 Passenger* cp  = activePassenger;
-                cp->update(dt);   // advances the waiting passenger's idle/wave animation
+                if (special) {
+                    for (Passenger* person : special->people()) person->update(dt);
+                } else {
+                    cp->update(dt);   // advances the waiting passenger's idle/wave animation
+                }
                 if (!cm->isPassengerPicked() && !cp->isPicked()) {
                     cp->update(player);
                     if (cp->isPicked()) {
@@ -763,7 +819,24 @@ else {
 
                 cm->Update(dt, player);
 
-                if (cm->isMissionCompletedFlag() && !waitingForNextMission) {
+                if (special) {
+                    using Cue = SpecialMission::Cue;
+                    for (Cue cue : special->takeCues())
+                        SoundManager::play(cue == Cue::Good ? SFX::Success : cue == Cue::Bad ? SFX::Error : cue == Cue::Bell ? SFX::Pickup
+                                         : cue == Cue::Photo ? SFX::Camera : SFX::Thunder);
+                    const string name = "Special ride " + to_string((int)special->ride + 1);
+                    if (special->isMissionCompletedFlag()) {
+                        waitingForNextMission = true;
+                        SoundManager::play(SFX::Complete);
+                        newRecord = special->stars() > AuthManager::getCurrentUser().getStars(special->ride);
+                        AuthManager::saveSpecialRide(special->ride, special->stars(), special->getFareReward());
+                        cout << "[COMPLETE] " << name << " done! +" << special->getFareReward() << " TK | Stars: " << special->stars() << "\n";
+                    } else if (special->getStatus() == 3) {
+                        isGameOver = true;
+                        SoundManager::play(SFX::Error);
+                        cout << "[FAILED] " << name << " failed! " << failReason(special->getDialogue()) << "\n";
+                    }
+                } else if (cm->isMissionCompletedFlag() && !waitingForNextMission) {
                     waitingForNextMission = true;
                     totalScore += cm->getFareReward();
                     SoundManager::play(SFX::Complete);
@@ -784,7 +857,7 @@ else {
                                   << " | Time: " << std::round((cm->getTimeLimit() - cm->getTimeLeft()) * 100.f) / 100.f << "s\n";
                 }
                 
-                if (cm->getStatus() == 3) {
+                if (!special && cm->getStatus() == 3) {
                     isGameOver = true;
                     if (isCustomMission)
                         cout << "[FAILED] Custom ride failed! Game Over!\n";
@@ -985,9 +1058,11 @@ else {
             }
 
             // 11. OBSTACLES
-            for (const auto& obs : obstacles) {
+            if (special) Scenery::ground(window, *special, *player, worldAnimTimer);
+            else for (const auto& obs : obstacles) {
+                const bool pothole = obs.kind == CampusHazard::Kind::Pothole;
                 sf::RectangleShape shape;
-                if (obs.type == "pothole") {
+                if (pothole) {
                     shape.setSize(sf::Vector2f(32, 18));
                     shape.setFillColor(sf::Color(20, 20, 20));
                     shape.setOutlineThickness(1.5f);
@@ -998,21 +1073,21 @@ else {
                     shape.setOutlineThickness(2.f);
                     shape.setOutlineColor(sf::Color::Black);
                 }
-                shape.setPosition(sf::Vector2f(obs.x - 16, obs.y - 8));
+                shape.setPosition(obs.at - sf::Vector2f(16, 8));
                 window.draw(shape);
 
-                if (obs.type == "speed_breaker") {
+                if (!pothole) {
                     for (int i = 0; i < 3; i++) {
                         sf::RectangleShape stripe(sf::Vector2f(8, 15));
                         stripe.setFillColor(sf::Color::Black);
-                        stripe.setPosition(sf::Vector2f(obs.x - 10 + i * 14, obs.y - 8));
+                        stripe.setPosition(obs.at + sf::Vector2f(-10 + i * 14, -8));
                         window.draw(stripe);
                     }
                     sf::Text bt(font, "BUMP", 8);
                     bt.setFillColor(sf::Color::Yellow);
                     bt.setOutlineColor(sf::Color::Black);
                     bt.setOutlineThickness(1);
-                    bt.setPosition(sf::Vector2f(obs.x - 14, obs.y - 18));
+                    bt.setPosition(obs.at - sf::Vector2f(14, 18));
                     window.draw(bt);
                 }
             }
@@ -1020,7 +1095,10 @@ else {
             // 11b. TIME OF DAY (U): tint the campus for afternoon / night.
             // Morning (the default) draws nothing, so the normal look is unchanged.
             // Drawn before passengers, markers and the rickshaw so they stay readable.
-            if (env.getCurrentTime() != 0) {
+            // A special ride has its own weather.
+            if (special) {
+                Scenery::light(window, *special, *player, lampPosns);
+            } else if (env.getCurrentTime() != 0) {
                 sf::RectangleShape tod(camera.getSize());
                 tod.setPosition(camera.getCenter() - camera.getSize() / 2.f);
                 tod.setFillColor(env.getCurrentTime() == 1 ? sf::Color(255, 130, 30, 45)
@@ -1029,7 +1107,11 @@ else {
             }
 
             // 12. PASSENGER
-            if (activePassenger && !waitingForNextMission && !isGameOver && !activePassenger->isPicked()) {
+            vector<Passenger*> people;
+            if (special) people = special->people();
+            else if (activePassenger) people = {activePassenger};
+            for (Passenger* activePassenger : people) {
+                if (waitingForNextMission || isGameOver || activePassenger->isPicked()) continue;
                 activePassenger->draw(window);
                 sf::Text pn(font, activePassenger->getPassengerName(), 11);
                 pn.setFillColor(sf::Color::Cyan);
@@ -1052,7 +1134,9 @@ else {
             }
 
             // 13. DESTINATION MARKER
-            if (activeMission && !waitingForNextMission && !isGameOver && activeMission->isPassengerPicked() && activeMission->getStatus() == 1) {
+            const bool dropping = special ? special->isDropping() && special->ride != SpecialRide::Vip
+                                          : activeMission && activeMission->isPassengerPicked();
+            if (dropping && !waitingForNextMission && !isGameOver && activeMission->getStatus() == 1) {
                 float destX = activeMission->getTargetX();
                 float destY = activeMission->getTargetY();
 
@@ -1073,7 +1157,7 @@ else {
                 dropText.setOutlineThickness(1);
                 dropText.setOutlineColor(sf::Color::Black);
                 dropText.setPosition(sf::Vector2f(destX - 25, destY - 30));
-                window.draw(dropText);
+                if (!special) window.draw(dropText);      // the ride panel names the place
 
                 float ddx = player->getX() - destX;
                 float ddy = player->getY() - destY;
@@ -1083,13 +1167,19 @@ else {
                 dt_.setOutlineColor(sf::Color::Black);
                 dt_.setOutlineThickness(1);
                 dt_.setPosition(sf::Vector2f(destX + 26, destY - 12));
-                window.draw(dt_);
+                if (!special) window.draw(dt_);
             }
 
             // 14. PLAYER
-            player->setPassengerAboard(activeMission && activeMission->isPassengerPicked());
+            player->setPassengerAboard(special ? special->isDropping() : activeMission && activeMission->isPassengerPicked());
             player->setTimeOfDay(env.getCurrentTime());
+            auto* race = dynamic_cast<RaceRide*>(special.get());
+            // The rickshaw further down is the one in front
+            const bool rivalInFront = race && race->rival().getY() > player->getY();
+            if (race && !rivalInFront) race->rival().draw(window);
             player->draw(window);
+            if (rivalInFront) race->rival().draw(window);
+            if (special) Scenery::air(window, *special, *player, worldAnimTimer);
 
             // 15. MINIMAP
             minimap.draw(window, player->getX(), player->getY(), 0);
@@ -1103,13 +1193,26 @@ else {
 #endif
             const bool ended = isGameOver || waitingForNextMission;
             resultTime = ended ? resultTime + dt : 0.f;
-            if (ended) {
+            if (briefing) {
+                Hud::briefing(window, *playingScreen, special->ride, AuthManager::getCurrentUser().getStars(special->ride), hudZoom, worldAnimTimer);
+            } else if (ended && special) {
+                Hud::SpecialResult result;
+                result.done = waitingForNextMission;
+                result.ride = special->ride;
+                result.reason = failReason(special->getDialogue());
+                result.fare = special->getFareReward();
+                result.stars = special->stars();
+                result.seconds = special->getTimeLimit() - special->getTimeLeft();
+                result.record = newRecord;
+                Hud::result(window, *playingScreen, result, hudZoom, resultTime);
+            } else if (ended) {
                 Hud::RideResult result;
                 result.done = waitingForNextMission;
                 result.custom = isCustomMission;
                 result.score = totalScore;
                 result.finished = std::max(0, currentMissionIdx);
                 result.canRetry = canRetry();
+                result.opensSpecials = result.done && !isCustomMission && isLastMission();
                 if (activeMission) {
                     result.reason = failReason(activeMission->getDialogue());
                     result.fare = activeMission->getFareReward();
@@ -1128,6 +1231,8 @@ else {
                 Hud::RideStatus status;
                 status.heading = isCustomMission ? "Custom ride" : "Mission " + to_string(currentMissionIdx + 1) + " of 5";
                 status.passenger = isCustomMission ? "your passenger" : shortName(activeMission->getPassengerName());
+                status.noFuel = player->getFuel() <= 0.f;
+                status.waiting = !activeMission->isPassengerPicked();
                 status.destination = isCustomMission ? "the drop point" : activeMission->getDestinationName();
                 status.aboard = activeMission->isPassengerPicked();
                 status.score = totalScore;
@@ -1148,8 +1253,26 @@ else {
                 const sf::Vector2f stop = toPassenger ? sf::Vector2f(activePassenger->getX(), activePassenger->getY())
                                                       : sf::Vector2f(activeMission->getTargetX(), activeMission->getTargetY());
                 status.distance = (stop - sf::Vector2f(player->getX(), player->getY())).length();
-                status.stop = (stop - camera.getCenter()).componentWiseMul(window.getDefaultView().getSize().componentWiseDiv(camera.getSize()))
-                            + window.getDefaultView().getSize() / 2.f;
+                auto onScreen = [&](sf::Vector2f place) {
+                    return (place - camera.getCenter()).componentWiseMul(window.getDefaultView().getSize().componentWiseDiv(camera.getSize()))
+                         + window.getDefaultView().getSize() / 2.f;
+                };
+                status.stop = onScreen(stop);
+                if (special) {
+                    status.heading = specialInfo(special->ride).name;
+                    status.corner = "Up to " + to_string(specialInfo(special->ride).fare) + " TK";
+                    status.aboard = special->isDropping();
+                    status.running = special->isPassengerPicked() && !special->isHeld();
+                    status.task = special->task();
+                    status.hasStop = special->hasStop();
+                    status.stopWords = special->stopWords();
+                    status.meter = special->meter();
+                    status.words = special->words();
+                    status.speaker = onScreen(special->speaker());
+                    status.banner = special->banner();
+                    if (special->ride == SpecialRide::Tea && special->isPassengerPicked())
+                        status.glass = static_cast<TeaRide&>(*special).swing();
+                }
                 Hud::ride(window, *playingScreen, status, hudZoom, worldAnimTimer, pauseButton);
             }
         } 

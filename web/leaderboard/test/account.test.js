@@ -25,7 +25,7 @@ test('an account opens anywhere with its name and password', async () => {
   const saved = await call({ action: 'save', name: 'Rahat', session: made.session, progress: '450 4 210 1 2 0 0 3', board: BOARD });
   assert.equal(saved.status, 200);
   const there = await call({ action: 'login', name: 'rahat', password: 'pw 1' });
-  assert.deepEqual([there.status, there.name, there.progress, there.board], [200, 'Rahat', '450 4 210 1 2 0 0 3', BOARD]);
+  assert.deepEqual([there.status, there.name, there.progress, there.board], [200, 'Rahat', '450 4 210 1 2 0 0 3 0', BOARD]);
   assert.equal(store.saves, 2, 'logging in writes nothing');
 });
 
@@ -52,6 +52,19 @@ test('an account from before the server is created with its progress', async () 
   assert.deepEqual([first.status, first.progress, first.board], [201, '120 3 90 0 0 1 0 2', BOARD]);
   const again = await call({ action: 'login', name: 'old.player', password: 'pw' });
   assert.deepEqual([again.status, again.progress], [200, '120 3 90 0 0 1 0 2']);
+});
+
+test('stars of the special rides are kept, also when an older page saves without them', async () => {
+  const { call } = setUp();
+  const { session } = await call({ action: 'register', name: 'driver1', password: 'pw' });
+  const save = (progress) => call({ action: 'save', name: 'driver1', session, progress });
+  const stored = async () => (await call({ action: 'login', name: 'driver1', password: 'pw' })).progress;
+  await save('900 6 415 1 0 0 0 0 3105');
+  assert.equal(await stored(), '900 6 415 1 0 0 0 0 3105');
+  await save('950 6 415 1 0 0 0 2');
+  assert.equal(await stored(), '950 6 415 1 0 0 0 2 3105');
+  assert.equal((await save('950 6 415 1 0 0 0 2 4096')).status, 400);
+  assert.equal(await stored(), '950 6 415 1 0 0 0 2 3105');
 });
 
 test('two people registering one name at once: one gets it', async () => {
@@ -99,7 +112,7 @@ test('refuses anything else', async () => {
     { ...good, password: '' }, { ...good, password: 5 }, { ...good, password: 'x'.repeat(201) }, { ...good, board: { token: 'x', times: [] } }]) {
     assert.equal((await call(bad)).status, 400, JSON.stringify(bad));
   }
-  for (const bad of ['', '1 2 3', '0 1 0 0 0 0 0 0 0', '0 0 0 0 0 0 0 0', '0 1 0 4 0 0 0 0', '0 7 0 0 0 0 0 0', '-1 1 0 0 0 0 0 0', null]) assert.throws(() => readProgress(bad), RangeError);
+  for (const bad of ['', '1 2 3', '0 1 0 0 0 0 0 0 0 0', '0 1 0 0 0 0 0 0 4096', '0 0 0 0 0 0 0 0', '0 1 0 4 0 0 0 0', '0 7 0 0 0 0 0 0', '-1 1 0 0 0 0 0 0', null]) assert.throws(() => readProgress(bad), RangeError);
   assert.equal(store.saves, 0);
   assert.equal((await handle(new Request('http://localhost/', { method: 'GET' }))).status, 405);
 });

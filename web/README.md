@@ -52,7 +52,7 @@ Both addresses use the same accounts and the same leaderboard.
 - `F12` downloads the screenshot.
 - The Pause button is in the page's top bar. It is there in missions while the on-screen controller is off; the controller has its own.
 - Quitting shows a "Play again" button.
-- An on-screen controller can be switched on with the button in the top right corner. On phones and tablets the page offers it before the game starts. It shows a keyboard for the login and a steering wheel with the driving keys for missions, and stays out of the way in the other menus, which are tapped. The page follows the `[SCREEN]` lines the game prints to its console.
+- An on-screen controller can be switched on with the button in the top right corner. On phones and tablets the page offers it before the game starts. It shows a keyboard for the login and a steering wheel with the driving keys for missions, and stays out of the way in the other menus, which are tapped. The page follows the `[SCREEN]`, `[BRIEFING]`, `[MISSION]` and similar lines the game prints to its console.
 
 ## Accounts
 
@@ -61,12 +61,13 @@ The server keeps one file per account, `accounts/<username in lowercase>.json`, 
 - The browser keeps a copy too. Without a connection, a player who has logged in there before can still play, and the progress is sent at a later login.
 - Progress is sent about 10 seconds after a change, and when the page is closed.
 - Accounts made before the server existed live in one browser at one address. Logging in there once puts them online. If the username was taken online in the meantime, the old account keeps working in that browser only.
+- The progress is the numbers of the game's `users.txt` line. The ninth, the stars of the special rides, came later: accounts and pages without it still work, and the server keeps the stars it has.
 - There is no password reset. To reset or remove an account, delete its file in the Blob store in the Vercel dashboard, and the player can register again. A browser that still has a copy puts it back at its next login.
 - **Limit:** the free Vercel plan allows 2,000 writes to the store a month. A new account and each batch of progress is one write; a login is none. Beyond the limit Vercel blocks the store for 30 days, and the game falls back to the copy in the browser.
 
 ## Leaderboard
 
-The list shows rank, username and average time. The average is taken over a player's best time in each of the 5 missions, and the lowest is first. Players appear once they have finished all 5. A mission's clock starts at the pickup, and custom rides don't count.
+The list shows rank, username and average time. The average is taken over a player's best time in each of the 5 missions, and the lowest is first. Players appear once they have finished all 5. A mission's clock starts at the pickup, and custom and special rides don't count.
 
 - The game prints `[COMPLETE] Mission 1 completed! ... | Time: 13.32s`. `leaderboard.js` reads that line, keeps the best times in the browser and sends them when all 5 are there. Times that could not be sent are sent the next time the dashboard or the list opens.
 - A player is recognised by a random key, which the server stores as a hash. The key and the best times belong to the online account, so they move with it.

@@ -1,7 +1,8 @@
 // Player accounts, so that a username and password work in every browser.
 //
 // One account: { name, salt, hash, progress, board, created, saved }
-//   progress  the numbers of the game's users.txt line, as text
+//   progress  the numbers of the game's users.txt line, as text; accounts saved
+//             before the special rides have eight, without the stars at the end
 //   board     { token, times } of the leaderboard, or null
 // Passwords are never stored, only a salted scrypt hash.
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -10,9 +11,10 @@ import { MISSIONS } from './board.js';
 
 const COST = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const SESSION = 24 * 60 * 60 * 1000;
-export const NEW_PROGRESS = '0 1 0 0 0 0 0 0';
-// Highest TK, unlocked mission, score, gears, tank, body, turbo and paint
-const HIGHEST = [1e8, 6, 1e8, 3, 3, 3, 1, 4];
+export const NEW_PROGRESS = '0 1 0 0 0 0 0 0 0';
+// Highest TK, unlocked mission, score, gears, tank, body, turbo, paint and the
+// stars of the six special rides (two bits each)
+const HIGHEST = [1e8, 6, 1e8, 3, 3, 3, 1, 4, 4095];
 
 const stretch = promisify(scrypt);
 export const hashOf = async (password, salt) => (await stretch(password, Buffer.from(salt, 'hex'), 32, COST)).toString('hex');
@@ -29,12 +31,15 @@ export function readPassword(password) {
   return password;
 }
 
-/** Eight whole numbers in their ranges, or a RangeError. */
+/** Eight or nine whole numbers in their ranges, or a RangeError. */
 export function readProgress(text) {
-  const numbers = typeof text === 'string' && /^\d{1,9}( \d{1,9}){7}$/.test(text) ? text.split(' ').map(Number) : [];
-  if (numbers.length !== HIGHEST.length || numbers.some((n, i) => n > HIGHEST[i]) || numbers[1] < 1) throw new RangeError('bad progress');
+  const numbers = typeof text === 'string' && /^\d{1,9}( \d{1,9}){7,8}$/.test(text) ? text.split(' ').map(Number) : [];
+  if (!numbers.length || numbers.some((n, i) => n > HIGHEST[i]) || numbers[1] < 1) throw new RangeError('bad progress');
   return numbers.join(' ');
 }
+/** A page from before the special rides sends no stars: the account keeps those it has. */
+export const withStars = (progress, stored) =>
+  (progress.split(' ').length < HIGHEST.length ? [...progress.split(' '), ...stored.split(' ').slice(HIGHEST.length - 1)].join(' ') : progress);
 
 export function readBoard(board) {
   if (board === null || board === undefined) return null;

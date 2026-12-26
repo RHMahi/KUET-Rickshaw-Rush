@@ -31,6 +31,7 @@ namespace KUET {
         void update(Rickshaw* player);
         void draw(sf::RenderWindow& window) override;
         void pickUp();
+        void dress(sf::Color shirt, sf::Color trousers);
         
         bool isPicked() const;
         bool isNear() const { return pickupPrompt; }

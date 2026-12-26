@@ -26,6 +26,9 @@ namespace KUET {
     std::unique_ptr<sf::Sound> SoundManager::windSound;
     bool SoundManager::windPlaying = false;
 
+    std::unique_ptr<sf::SoundBuffer> SoundManager::rainBuf;
+    std::unique_ptr<sf::Sound> SoundManager::rainSound;
+
     std::unique_ptr<sf::Music> SoundManager::music;
 
     bool SoundManager::init() {
@@ -38,6 +41,8 @@ namespace KUET {
         buffers[(size_t)SFX::Damage] = toBuffer(SoundSynth::bump());
         buffers[(size_t)SFX::Turbo] = toBuffer(SoundSynth::turbo());
         buffers[(size_t)SFX::Complete] = toBuffer(SoundSynth::fanfare());
+        buffers[(size_t)SFX::Thunder] = toBuffer(SoundSynth::thunder());
+        buffers[(size_t)SFX::Camera] = toBuffer(SoundSynth::shutter());
 
         // Set up sound objects (SFML 3.0 Sound has no default ctor)
         for (size_t i = 0; i < (size_t)SFX::Count; ++i) {
@@ -61,6 +66,7 @@ namespace KUET {
         }
         if (engineSound) engineSound->setVolume(engineVolume());
         if (windSound) windSound->setVolume(windVolume());
+        if (rainSound) rainSound->setVolume(rainVolume());
         if (music) music->setVolume(musicVolume());
     }
 
@@ -73,6 +79,8 @@ namespace KUET {
     float SoundManager::windVolume() {
         return masterVolume * 0.22f;  // wind sits at 22% of master
     }
+
+    float SoundManager::rainVolume() { return masterVolume * 0.35f; }
 
     void SoundManager::startEngine() {
         if (!initialized) init();
@@ -126,6 +134,20 @@ namespace KUET {
     void SoundManager::stopWind() {
         if (windPlaying && windSound) windSound->stop();
         windPlaying = false;
+    }
+
+    void SoundManager::setRain(bool falling) {
+        if (!falling) {
+            rainSound.reset();
+            return;
+        }
+        if (rainSound) return;
+        if (!initialized) init();
+        if (!rainBuf) rainBuf = std::make_unique<sf::SoundBuffer>(toBuffer(SoundSynth::rainLoop()));
+        rainSound = std::make_unique<sf::Sound>(*rainBuf);
+        rainSound->setLooping(true);
+        rainSound->setVolume(rainVolume());
+        rainSound->play();
     }
 
     // --- Background music ---

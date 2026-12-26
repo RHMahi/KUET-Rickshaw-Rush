@@ -154,4 +154,19 @@ std::vector<sf::FloatRect> buildCampusWalls() {
     return walls;
 }
 
+std::vector<CampusHazard> buildCampusHazards() {
+    using Kind = CampusHazard::Kind;
+    return {
+        {Kind::Pothole, {1760.f, 1430.f}, 15},
+        {Kind::Breaker, {1650.f, 1430.f},  5},
+        {Kind::Pothole, { 700.f, 1430.f}, 15},
+        {Kind::Breaker, { 880.f,  870.f},  5},
+        {Kind::Pothole, { 490.f, 1430.f}, 15},
+        {Kind::Breaker, {1050.f,  820.f},  5},
+        {Kind::Pothole, { 390.f,  700.f}, 15},
+        {Kind::Breaker, { 390.f,  400.f},  5},
+        {Kind::Pothole, {1600.f,  870.f}, 15},
+    };
+}
+
 }
