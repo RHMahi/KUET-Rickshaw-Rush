@@ -195,7 +195,7 @@ namespace KUET {
     }
 
     sf::Vector2f DashboardScreen::neededSize(sf::Vector2u window) const {
-        return isUpright(window) ? Point(660.f, 1076.f) : Point(1210.f, 716.f);
+        return isUpright(window) ? Point(660.f, 1186.f) : Point(1210.f, 716.f);
     }
 
     void DashboardScreen::render(sf::RenderTarget& target) {
@@ -204,7 +204,7 @@ namespace KUET {
 
         const bool tall = isUpright(target);
         const Point ws = target.getView().getSize();
-        const float width = tall ? 632.f : 1180.f, height = tall ? 1064.f : 704.f;
+        const float width = tall ? 632.f : 1180.f, height = tall ? 1174.f : 704.f;
         const float left = std::round((ws.x - width) / 2.f);
         const float top = std::max(HoodEdge, std::round((ws.y - height + HoodEdge) / 2.f));
         const UserProfile& user = AuthManager::getCurrentUser();
@@ -302,25 +302,27 @@ namespace KUET {
         const Point newest = first + pitch * (unlocked - 1.f);
         if (!tall) drawRide(target, user.getPaintIndex(), {newest.x - pitch.x / 2.f - (unlocked == 1 ? 26.f : 6.f) + bob, newest.y + 7.f}, 0.95f, 0.f, bob * 0.1f);
 
-        // Garage and mission builder
-        const float tileY = routeY + routeHeight + 12.f, tileWidth = (width - 14.f) / 2.f, tileHeight = tall ? 164.f : 122.f;
+        // Special rides, garage and mission builder
+        const float tileY = routeY + routeHeight + 12.f, tileHeight = tall ? 164.f : 122.f;
+        const float wideTile = tall ? width : 432.f, tileWidth = tall ? (width - 14.f) / 2.f : (width - wideTile - 28.f) / 2.f;
+        drawSpecialTile(target, {left, tileY}, {wideTile, tall ? 98.f : tileHeight});
         struct Tile { Button id; Phrase phrase; const char* title; const char* line; const char* key; };
-        const Tile tiles[2] = {{Garage, Phrase::Garage, "Garage", tall ? "Paint and upgrades" : "New paint, faster gears, bigger tank", "U"},
-                               {CustomRide, Phrase::OwnRoute, "Custom ride", tall ? "Practice your own route" : "Practice on a route you draw yourself", "C"}};
+        const Tile tiles[2] = {{Garage, Phrase::Garage, "Garage", "Paint and upgrades", "U"},
+                               {CustomRide, Phrase::OwnRoute, "Custom ride", "Practice your own route", "C"}};
         for (int i = 0; i < 2; ++i) {
-            const Point pos(left + i * (tileWidth + 14.f), tileY), size(tileWidth, tileHeight);
+            const Point pos((tall ? left : left + wideTile + 14.f) + i * (tileWidth + 14.f), tall ? tileY + 110.f : tileY), size(tileWidth, tileHeight);
             const sf::FloatRect area(pos, size);
             spots.add(tiles[i].id, area);
             const bool hover = spots.contains(area);
             const float down = buttonFace(target, pos, size, Style::Plain, hover, hover && spots.isPressed(tiles[i].id));
-            const float x = pos.x + (tall ? 26.f : 176.f);
-            const Point picture(tall ? pos.x + size.x - 78.f : pos.x + 88.f, pos.y + down + 60.f);
+            const float x = pos.x + (tall ? 26.f : 142.f);
+            const Point picture(tall ? pos.x + size.x - 78.f : pos.x + 76.f, pos.y + down + 60.f);
             if (i == 0) {
                 drawRide(target, user.getPaintIndex(), picture + Point(0.f, 14.f), 1.12f, 0.5f);
             } else if (!tall) {
                 const sf::Color tar(52, 60, 72);
                 Painter map;
-                map.roundRect(picture - Point(60.f, 36.f), {120.f, 72.f}, 8.f, sf::Color(96, 160, 84), sf::Color(62, 128, 72));
+                map.roundRect(picture - Point(54.f, 36.f), {108.f, 72.f}, 8.f, sf::Color(96, 160, 84), sf::Color(62, 128, 72));
                 const Point turns[] = {{-40.f, 18.f}, {0.f, 18.f}, {0.f, -14.f}, {40.f, -14.f}};
                 for (int t = 0; t < 3; ++t) map.line(picture + turns[t], picture + turns[t + 1], 9.f, tar);
                 for (int t = 1; t < 3; ++t) map.disc(picture + turns[t], 4.5f, tar);
@@ -329,10 +331,9 @@ namespace KUET {
                 map.draw(target);
             }
             const float base = pos.y + down;
-            const sf::FloatRect painted = lettering(target, tiles[i].phrase, 30.f, {x, base + 40.f}, Align::Left);
-            const float titleX = tall ? x : painted.position.x + painted.size.x + 18.f;
-            title(target, tiles[i].title, 23.f, {titleX, base + (tall ? 80.f : 41.f)}, Align::Left, Cream);
-            text(target, Face::Text, tiles[i].line, 16.f, Soft, {x, base + (tall ? 114.f : 80.f)});
+            lettering(target, tiles[i].phrase, 30.f, {x, base + (tall ? 40.f : 34.f)}, Align::Left);
+            title(target, tiles[i].title, tall ? 23.f : 20.f, {x, base + (tall ? 80.f : 70.f)}, Align::Left, Cream);
+            text(target, Face::Text, tiles[i].line, tall ? 16.f : 15.f, Soft, {x, base + (tall ? 114.f : 97.f)});
             if (showKeys) text(target, Face::Bold, tiles[i].key, 15.f, faded(Cream, 0.7f), {pos.x + size.x - 24.f, base + 26.f}, Align::Centre);
         }
     }

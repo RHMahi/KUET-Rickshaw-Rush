@@ -374,6 +374,24 @@ namespace Art {
             case Icon::Tick:
                 paint.stroke({p(-0.66f, 0.04f), p(-0.2f, 0.52f), p(0.7f, -0.5f)}, s * 0.3f, s * 0.3f, colour);
                 break;
+            case Icon::Tea:
+                paint.convex({p(-0.62f, -0.36f), p(0.62f, -0.36f), p(0.44f, 0.92f), p(-0.44f, 0.92f)}, colour);
+                paint.convex({p(-0.44f, -0.06f), p(0.44f, -0.06f), p(0.34f, 0.74f), p(-0.34f, 0.74f)}, sf::Color(176, 88, 30));
+                for (float x : {-0.24f, 0.24f}) paint.stroke(curve(p(x, -0.5f), p(x + 0.3f, -0.72f), p(x, -1.f)), s * 0.12f, s * 0.04f, colour);
+                break;
+            case Icon::Camera:
+                paint.roundRect(p(-0.92f, -0.44f), {s * 1.84f, s * 1.24f}, s * 0.2f, colour);
+                paint.roundRect(p(-0.4f, -0.74f), {s * 0.8f, s * 0.5f}, s * 0.12f, colour);
+                paint.disc(p(0.f, 0.18f), s * 0.46f, shade);
+                paint.disc(p(0.f, 0.18f), s * 0.28f, faded(Cream, 0.85f));
+                break;
+            case Icon::Star:
+                for (int i = 0; i < 5; ++i) {
+                    const float a = -Pi / 2.f + i * Pi * 0.4f;
+                    paint.triangle(c, c + onCircle(a) * s, c + onCircle(a + Pi / 5.f) * s * 0.46f, colour, colour, colour);
+                    paint.triangle(c, c + onCircle(a) * s, c + onCircle(a - Pi / 5.f) * s * 0.46f, colour, mixed(colour, Cream, 0.45f), mixed(colour, Cream, 0.45f));
+                }
+                break;
         }
     }
 

@@ -25,7 +25,7 @@ namespace KUET {
 
     // Rickshaw painting, drawn from code like everything else in the game
     namespace Art {
-        enum class Icon { Coin, Cup, Lock, Drop, Shield, Clock, Speed, Bolt, Pin, Wrench, Person, Tick };
+        enum class Icon { Coin, Cup, Lock, Drop, Shield, Clock, Speed, Bolt, Pin, Wrench, Person, Tick, Tea, Camera, Star };
 
         // Sunset over the campus pond. Peacocks stand on both sides when the
         // screen's content leaves them room.
