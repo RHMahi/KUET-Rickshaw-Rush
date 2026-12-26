@@ -1,5 +1,6 @@
 #include "../include/SoundManager.h"
 #include "../include/SoundSynth.h"
+#include <algorithm>
 
 namespace {
     sf::SoundBuffer toBuffer(const KUET::SoundSynth::Samples& samples) {
@@ -103,7 +104,9 @@ namespace KUET {
         // The pedals turn faster with speed, and boosting is quicker and louder
         const float pitch = 0.6f + 0.45f * speedFrac;
         engineSound->setPitch(boosting ? pitch * 1.2f : pitch);
-        engineSound->setVolume(engineVolume() * (0.15f + 0.85f * speedFrac) * (boosting ? 1.25f : 1.0f));
+        engineSound->setVolume(engineVolume() * (0.10f + 0.90f * speedFrac) * (boosting ? 1.25f : 1.0f));
+        // Wind blows in gently above half speed
+        if (windPlaying) windSound->setVolume(windVolume() * std::clamp(speedFrac * 2.f - 1.f, 0.f, 1.f));
     }
 
     void SoundManager::startWind() {
@@ -114,6 +117,7 @@ namespace KUET {
             windSound->setLooping(true);
         }
         if (!windPlaying) {
+            windSound->setVolume(0.f);   // setEngine() turns it up with the speed
             windSound->play();
             windPlaying = true;
         }
