@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "mkdir -p public && curl -fsSL https://codeload.github.com/RHMahi/KUET-Rickshaw-Rush/tar.gz/refs/heads/gh-pages | tar -xz --strip-components=1 -C public && test -f public/game.wasm",
+  "outputDirectory": "public"
+}

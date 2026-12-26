@@ -1,8 +1,10 @@
 # Browser version
 
+**Play: https://kuet-rickshaw-rush.vercel.app** (also at https://rhmahi.github.io/KUET-Rickshaw-Rush/)
+
 Builds the game for the web, so anyone can play it from a link without installing anything. It lives on the `web-version` branch; the built site is on the `gh-pages` branch.
 
-The game itself is not changed: `src/` and `include/` are the same as on `main`, except that `main.cpp` here also prints the time of a finished mission for the leaderboard. SFML has no official browser support, so this folder supplies the missing parts:
+The game itself is not changed: `src/` and `include/` are the same as on `main`, except that `main.cpp` here also prints the time of a finished mission for the leaderboard and leaves the PAUSE button to the page. SFML has no official browser support, so this folder supplies the missing parts:
 
 | Path | Purpose |
 |---|---|
@@ -13,9 +15,10 @@ The game itself is not changed: `src/` and `include/` are the same as on `main`,
 | `backend/Player.cpp` | Tells the page the username, for the leaderboard |
 | `include/` | Headers that GCC or SFML provide on the desktop but not here |
 | `index.html` | The page: loading screen, scaling, saving accounts, F12 downloads |
-| `controller.js`, `controller.css` | On-screen controller for players without a keyboard |
+| `controller.js`, `controller.css` | On-screen controller for players without a keyboard, and the Pause button for those with one |
+| `bg music.mp3` | The game's music at 128 kbit/s, 10 MB instead of 24 |
 | `leaderboard.js`, `leaderboard.css` | Leaderboard button, list and messages |
-| `leaderboard/` | The leaderboard's server, not part of the built site |
+| `leaderboard/` | The Vercel project: the leaderboard's server and the settings that host the site |
 
 SFML's own code still does the shapes, text, fonts and images, so the picture matches the desktop game.
 
@@ -31,6 +34,13 @@ make serve    # http://localhost:8000
 
 `dist/` is a plain static site and works on any static host.
 
+## Publish
+
+1. Copy the contents of `dist/` over the `gh-pages` branch and push it. GitHub Pages updates in about a minute.
+2. In `web/leaderboard`, run `npx vercel deploy --prod`. The build there downloads the `gh-pages` branch, so both addresses serve the same files.
+
+Accounts and best times are kept per address: an account made on one doesn't show up on the other. The leaderboard is shared.
+
 ## Differences from the desktop game
 
 - Accounts and progress are stored in the player's own browser. They don't move between browsers or devices, and clearing site data deletes them. The login screen says so.
@@ -38,6 +48,7 @@ make serve    # http://localhost:8000
 - A tap works like a mouse click on every menu.
 - Music starts after the first key press or click, because browsers block sound before that. Sound pauses while the tab is hidden.
 - `F12` downloads the screenshot.
+- The Pause button is in the page's top bar. It is there in missions while the on-screen controller is off; the controller has its own.
 - Quitting shows a "Play again" button.
 - An on-screen controller can be switched on with the button in the top right corner. On phones and tablets the page offers it before the game starts. It shows a keyboard for the login and a steering wheel with the driving keys for missions, and stays out of the way in the other menus, which are tapped. The page follows the `[SCREEN]` lines the game prints to its console.
 
@@ -55,7 +66,7 @@ The list shows rank, username and average time. The average is taken over a play
 cd web/leaderboard
 npm install
 npm test
-npx vercel deploy --prod   # project "kuet-rickshaw-rush", with the Blob store connected to it
+npx vercel deploy --prod   # project "kuet-rickshaw-rush", with the Blob store connected to it; also publishes the site
 ```
 
 To remove a player, edit or delete `leaderboard.json` in the Blob store in the Vercel dashboard.
