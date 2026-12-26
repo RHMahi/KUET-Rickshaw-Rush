@@ -11,6 +11,7 @@
 #include "../include/Environment.h"
 #include "../include/Auth.h"
 #include "../include/Ui.h"
+#include "../include/Hud.h"
 #include "../include/SoundManager.h"
 #include "../include/MissionFlow.h"
 using namespace KUET;
@@ -169,6 +170,16 @@ static void drawSignPost(sf::RenderWindow& w, float x, float y, const std::strin
     w.draw(t);
 }
 
+// "Rahim (CSE Student)" is Rahim on the small panels
+static std::string shortName(const std::string& name) { return name.substr(0, name.find(" (")); }
+
+// The part of a mission's last words that says what went wrong
+static std::string failReason(const std::string& words) {
+    const std::string start = "Failed: ", end = " Mission Failed!";
+    const std::size_t from = words.rfind(start, 0) == 0 ? start.size() : 0, to = words.find(end);
+    return words.substr(from, to == std::string::npos ? to : to - from);
+}
+
 int main() {
     std::cout << "\n========== KUET RICKSHAW RUSH STARTING ==========\n";
     std::cout << "Initializing game...\n";
@@ -217,6 +228,7 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
         std::cerr << "[ERROR] No font found!\n"; 
         return -1; 
     }
+    Ui::loadFonts(font);     // the menus have their own; this one labels the campus
     Environment env;
     env.setTime(0);
     ScreenState* currentState = new LoginScreen();
@@ -396,12 +408,15 @@ const int   WINDOW_HEIGHT = sf::VideoMode::getDesktopMode().size.y - 100;
     const auto handCursor  = sf::Cursor::createFromSystem(sf::Cursor::Type::Hand);
     bool handShown = false;
 
-    // The view the current screen is drawn in: menus shrink to fit small windows,
-    // the HUD and the panels over the game keep the window's original size.
+    // The view the current screen is drawn in: menus fit themselves to the window,
+    // the HUD and the panels over the game are set by Hud.
     auto screenView = [&]() {
-        return dynamic_cast<PlayingScreen*>(currentState) ? window.getDefaultView()
-                                                          : Ui::fitView(window.getSize(), currentState->neededSize());
+        if (auto* playing = dynamic_cast<PlayingScreen*>(currentState)) return playing->getPanelView();
+        return Ui::fitView(window.getSize(), currentState->neededSize(window.getSize()));
     };
+    // Larger windows get a larger HUD
+    const float hudZoom = std::clamp(WINDOW_HEIGHT / 900.f, 1.f, 2.f);
+    float resultTime = 0.f;      // since the ride ended
     const float FADE_TIME = 0.2f;
     float fadeLeft = 0.f;        // a new screen fades in from dark
     auto showScreen = [&](ScreenState* next) {
@@ -792,14 +807,6 @@ else {
         auto* playingScreen = dynamic_cast<PlayingScreen*>(currentState);
         bool isPlaying = (playingScreen != nullptr);
 
-        // A button on a panel over the game, x and y from the middle of the window
-        auto panelButton = [&](PanelButton id, const string& text, float x, float y, float width, sf::Color base) {
-            Ui::button(window, playingScreen->panelButtons(), static_cast<int>(id),
-                       sf::Vector2f(WINDOW_WIDTH/2 + x - width/2.f, WINDOW_HEIGHT/2 + y),
-                       sf::Vector2f(width, 46.f), text, font, base);
-        };
-        const sf::Color plainButton(44, 58, 92);
-
         if (isPlaying) {
             playingScreen->panelButtons().clear();
 
@@ -1082,462 +1089,64 @@ else {
             // 15. MINIMAP
             minimap.draw(window, player->getX(), player->getY(), 0);
 
-            // 16. HUD 
-            window.setView(window.getDefaultView());
-
-            auto drawBar = [&](float x, float y, float w, float h, float fraction, sf::Color fill) {
-                if (fraction < 0.f) fraction = 0.f;
-                if (fraction > 1.f) fraction = 1.f;
-                sf::RectangleShape bg(sf::Vector2f(w, h));
-                bg.setFillColor(sf::Color(15, 20, 30, 200));
-                bg.setOutlineThickness(1.5f);
-                bg.setOutlineColor(sf::Color(120, 135, 155));
-                bg.setPosition(sf::Vector2f(x, y));
-                window.draw(bg);
-                if (fraction > 0.01f) {
-                    sf::RectangleShape fg(sf::Vector2f(w * fraction, h));
-                    fg.setFillColor(fill);
-                    sf::RectangleShape fgOutline(sf::Vector2f(w * fraction, h));
-                    fgOutline.setFillColor(sf::Color::Transparent);
-                    fgOutline.setOutlineThickness(1.f);
-                    fgOutline.setOutlineColor(sf::Color::White);
-                    fgOutline.setPosition(sf::Vector2f(x, y));
-                    fg.setPosition(sf::Vector2f(x, y));
-                    window.draw(fg);
-                    window.draw(fgOutline);
+            // 16. HUD and the panels over the game
+            const bool ended = isGameOver || waitingForNextMission;
+            resultTime = ended ? resultTime + dt : 0.f;
+            if (ended) {
+                Hud::RideResult result;
+                result.done = waitingForNextMission;
+                result.custom = isCustomMission;
+                result.score = totalScore;
+                result.finished = std::max(0, currentMissionIdx);
+                result.canRetry = canRetry();
+                if (activeMission) {
+                    result.reason = failReason(activeMission->getDialogue());
+                    result.fare = activeMission->getFareReward();
+                    result.seconds = activeMission->getTimeLimit() - activeMission->getTimeLeft();
                 }
-            };
-
-            if (isGameOver) {
-                // GAME OVER overlay
-                sf::RectangleShape veil(sf::Vector2f(WINDOW_WIDTH, WINDOW_HEIGHT));
-                veil.setFillColor(sf::Color(5, 5, 10, 200));
-                window.draw(veil);
-
-                sf::RectangleShape goPanel(sf::Vector2f(520.f, 320.f));
-                goPanel.setFillColor(sf::Color(25, 15, 15, 240));
-                goPanel.setOutlineThickness(3.f);
-                goPanel.setOutlineColor(sf::Color(230, 60, 60));
-                goPanel.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 260.f, WINDOW_HEIGHT/2 - 160.f));
-                window.draw(goPanel);
-
-                sf::RectangleShape goAccent(sf::Vector2f(520.f, 4.f));
-                goAccent.setFillColor(sf::Color(230, 60, 60));
-                goAccent.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 260.f, WINDOW_HEIGHT/2 - 160.f));
-                window.draw(goAccent);
-
-                sf::Text goTitle(font, "GAME OVER", 44);
-                goTitle.setStyle(sf::Text::Bold);
-                goTitle.setFillColor(sf::Color(230, 60, 60));
-                sf::FloatRect gtb = goTitle.getLocalBounds();
-                goTitle.setOrigin(sf::Vector2f(gtb.position.x + gtb.size.x/2.f, gtb.position.y + gtb.size.y/2.f));
-                goTitle.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 95.f));
-                window.draw(goTitle);
-
-                sf::Text goScore(font, "Final Score: " + to_string(totalScore), 24);
-                goScore.setFillColor(sf::Color(255, 200, 0));
-                sf::FloatRect gsb = goScore.getLocalBounds();
-                goScore.setOrigin(sf::Vector2f(gsb.position.x + gsb.size.x/2.f, gsb.position.y + gsb.size.y/2.f));
-                goScore.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 20.f));
-                window.draw(goScore);
-
-                sf::Text goDur(font, isCustomMission ? "Custom Ride Failed" : ("Missions Completed: " + to_string(currentMissionIdx) + " / 5"), 18);
-                goDur.setFillColor(sf::Color(200, 210, 225));
-                sf::FloatRect gdb = goDur.getLocalBounds();
-                goDur.setOrigin(sf::Vector2f(gdb.position.x + gdb.size.x/2.f, gdb.position.y + gdb.size.y/2.f));
-                goDur.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 20.f));
-                window.draw(goDur);
-
-                if (canRetry()) {
-                    panelButton(PanelButton::Retry, "RETRY   [ R ]", -120.f, 75.f, 220.f, UIPalette::NeonPink);
-                    panelButton(PanelButton::Dashboard, "DASHBOARD   [ ESC ]", 120.f, 75.f, 220.f, plainButton);
-                } else {
-                    panelButton(PanelButton::Dashboard, "DASHBOARD   [ ESC ]", 0.f, 75.f, 260.f, UIPalette::NeonPink);
+                if (!isCustomMission && currentMissionIdx + 1 < (int)missions.size()) {
+                    const auto& next = *missions[currentMissionIdx + 1];
+                    result.next = shortName(next.getPassengerName()) + " to " + next.getDestinationName();
                 }
-            } else if (waitingForNextMission) {
-                bool customDone = isCustomMission;
-                string next = (currentMissionIdx + 1 < (int)missions.size()) ? missions[currentMissionIdx + 1]->getPassengerName() : "All Missions Complete!";
-                bool allDone = (currentMissionIdx + 1 >= (int)missions.size());
-                sf::RectangleShape veil(sf::Vector2f(WINDOW_WIDTH, WINDOW_HEIGHT));
-                veil.setFillColor(sf::Color(5, 10, 20, 170));
-                window.draw(veil);
-
-                sf::RectangleShape cmp(sf::Vector2f(560.f, 300.f));
-                cmp.setFillColor(sf::Color(15, 40, 25, 240));
-                cmp.setOutlineThickness(3.f);
-                cmp.setOutlineColor(sf::Color(0, 255, 150));
-                cmp.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 280.f, WINDOW_HEIGHT/2 - 150.f));
-                window.draw(cmp);
-
-                sf::RectangleShape cmpAccent(sf::Vector2f(560.f, 4.f));
-                cmpAccent.setFillColor(sf::Color(0, 255, 150));
-                cmpAccent.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 280.f, WINDOW_HEIGHT/2 - 150.f));
-                window.draw(cmpAccent);
-
-                sf::Text cmpTitle(font, customDone ? "CUSTOM RIDE COMPLETE!" : "MISSION COMPLETE!", 36);
-                cmpTitle.setStyle(sf::Text::Bold);
-                cmpTitle.setFillColor(sf::Color(0, 255, 150));
-                sf::FloatRect ctb = cmpTitle.getLocalBounds();
-                cmpTitle.setOrigin(sf::Vector2f(ctb.position.x + ctb.size.x/2.f, ctb.position.y + ctb.size.y/2.f));
-                cmpTitle.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 105.f));
-                window.draw(cmpTitle);
-
-                sf::Text cmpScore(font, "+ " + to_string(activeMission->getFareReward()) + " TK", 30);
-                cmpScore.setStyle(sf::Text::Bold);
-                cmpScore.setFillColor(sf::Color(255, 200, 0));
-                sf::FloatRect csb = cmpScore.getLocalBounds();
-                cmpScore.setOrigin(sf::Vector2f(csb.position.x + csb.size.x/2.f, csb.position.y + csb.size.y/2.f));
-                cmpScore.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 45.f));
-                window.draw(cmpScore);
-
-                sf::Text cmpTotal(font, "Total Score: " + to_string(totalScore), 20);
-                cmpTotal.setFillColor(sf::Color(200, 210, 225));
-                sf::FloatRect cdb = cmpTotal.getLocalBounds();
-                cmpTotal.setOrigin(sf::Vector2f(cdb.position.x + cdb.size.x/2.f, cdb.position.y + cdb.size.y/2.f));
-                cmpTotal.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 5.f));
-                window.draw(cmpTotal);
-
-                if (customDone) {
-                    sf::Text cmpNext(font, "Custom Rider delivered!", 16);
-                    cmpNext.setFillColor(sf::Color(150, 170, 190));
-                    sf::FloatRect cnb = cmpNext.getLocalBounds();
-                    cmpNext.setOrigin(sf::Vector2f(cnb.position.x + cnb.size.x/2.f, cnb.position.y + cnb.size.y/2.f));
-                    cmpNext.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 48.f));
-                    window.draw(cmpNext);
-                } else {
-                    sf::Text cmpNext(font, "Next: " + next, 16);
-                    cmpNext.setFillColor(sf::Color(150, 170, 190));
-                    sf::FloatRect cnb = cmpNext.getLocalBounds();
-                    cmpNext.setOrigin(sf::Vector2f(cnb.position.x + cnb.size.x/2.f, cnb.position.y + cnb.size.y/2.f));
-                    cmpNext.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 48.f));
-                    window.draw(cmpNext);
-                }
-
-                if (customDone || allDone) {
-                    panelButton(PanelButton::Dashboard, "DASHBOARD   [ ESC ]", 0.f, 88.f, 260.f, UIPalette::NeonPink);
-                } else {
-                    panelButton(PanelButton::Next, "NEXT MISSION   [ ENTER ]", -130.f, 88.f, 240.f, UIPalette::NeonPink);
-                    panelButton(PanelButton::Dashboard, "DASHBOARD   [ ESC ]", 130.f, 88.f, 240.f, plainButton);
-                }
+                Hud::result(window, *playingScreen, result, hudZoom, resultTime);
+            } else if (helpOpen) {
+                Hud::help(window, *playingScreen, hudZoom);
+            } else if (paused) {
+                Hud::paused(window, *playingScreen, hudZoom);
             } else if (activeMission) {
-                // === TOP-LEFT: Stats panel ===
-                float fuelFrac = player->getFuelPercent() / 100.f;
-                float healthFrac = player->getHealth() / 100.f;
-                sf::Color fuelColor = fuelFrac > 0.5f ? sf::Color(0, 200, 120) : (fuelFrac > 0.25f ? sf::Color(255, 180, 0) : sf::Color(230, 60, 60));
-                sf::Color healthColor = healthFrac > 0.5f ? sf::Color(0, 200, 255) : (healthFrac > 0.25f ? sf::Color(255, 180, 0) : sf::Color(230, 60, 60));
-
-                sf::RectangleShape hudPanel(sf::Vector2f(420.f, 150.f));
-                hudPanel.setFillColor(sf::Color(15, 20, 30, 215));
-                hudPanel.setOutlineThickness(1.5f);
-                hudPanel.setOutlineColor(sf::Color(90, 105, 125));
-                hudPanel.setPosition(sf::Vector2f(15.f, 10.f));
-                window.draw(hudPanel);
-
-                sf::RectangleShape hudAccent(sf::Vector2f(420.f, 3.f));
-                hudAccent.setFillColor(sf::Color(0, 160, 255));
-                hudAccent.setPosition(sf::Vector2f(15.f, 10.f));
-                window.draw(hudAccent);
-
-                sf::Text mNum(font, isCustomMission ? "CUSTOM MISSION" : ("MISSION " + to_string(currentMissionIdx + 1) + " / 5"), 17);
-                mNum.setStyle(sf::Text::Bold);
-                mNum.setFillColor(sf::Color(255, 200, 0));
-                mNum.setPosition(sf::Vector2f(30.f, 18.f));
-                window.draw(mNum);
-
-                sf::Text scoreTxt(font, "SCORE  " + to_string(totalScore), 15);
-                scoreTxt.setStyle(sf::Text::Bold);
-                scoreTxt.setFillColor(sf::Color(255, 255, 255));
-                scoreTxt.setPosition(sf::Vector2f(300.f, 20.f));
-                window.draw(scoreTxt);
-
-                // Fuel bar
-                sf::Text fuelLbl(font, "FUEL", 13);
-                fuelLbl.setFillColor(sf::Color(200, 210, 225));
-                fuelLbl.setPosition(sf::Vector2f(30.f, 52.f));
-                window.draw(fuelLbl);
-                drawBar(95.f, 55.f, 220.f, 16.f, fuelFrac, fuelColor);
-                sf::Text fuelPct(font, to_string((int)player->getFuelPercent()) + "%", 13);
-                fuelPct.setFillColor(fuelColor);
-                fuelPct.setPosition(sf::Vector2f(330.f, 52.f));
-                window.draw(fuelPct);
-
-                // Health bar
-                sf::Text hpLbl(font, "HULL", 13);
-                hpLbl.setFillColor(sf::Color(200, 210, 225));
-                hpLbl.setPosition(sf::Vector2f(30.f, 84.f));
-                window.draw(hpLbl);
-                drawBar(95.f, 87.f, 220.f, 16.f, healthFrac, healthColor);
-                sf::Text hpPct(font, to_string(player->getHealth()) + "%", 13);
-                hpPct.setFillColor(healthColor);
-                hpPct.setPosition(sf::Vector2f(330.f, 84.f));
-                window.draw(hpPct);
-
-                // Timer (if picked up)
-                if (activeMission->isPassengerPicked()) {
-                    float timeFrac = activeMission->getTimeLeft() / activeMission->getTimeLimit();
-                    sf::Text timeLbl(font, "TIME", 13);
-                    timeLbl.setFillColor(sf::Color(200, 210, 225));
-                    timeLbl.setPosition(sf::Vector2f(30.f, 118.f));
-                    window.draw(timeLbl);
-                    drawBar(95.f, 121.f, 220.f, 16.f, timeFrac, timeFrac > 0.3f ? sf::Color(255, 150, 0) : sf::Color(230, 60, 60));
-                    sf::Text timePct(font, to_string((int)activeMission->getTimeLeft()) + "s", 13);
-                    timePct.setFillColor(sf::Color(255, 200, 100));
-                    timePct.setPosition(sf::Vector2f(330.f, 118.f));
-                    window.draw(timePct);
+                Hud::RideStatus status;
+                status.heading = isCustomMission ? "Custom ride" : "Mission " + to_string(currentMissionIdx + 1) + " of 5";
+                status.passenger = isCustomMission ? "your passenger" : shortName(activeMission->getPassengerName());
+                status.destination = isCustomMission ? "the drop point" : activeMission->getDestinationName();
+                status.aboard = activeMission->isPassengerPicked();
+                status.score = totalScore;
+                status.fare = activeMission->getFareReward();
+                status.fuel = player->getFuelPercent() / 100.f;
+                status.body = player->getHealth() / 100.f;
+                status.timeLeft = activeMission->getTimeLeft();
+                status.timeLimit = activeMission->getTimeLimit();
+                for (const auto& rule : activeMission->getRequirements()) {
+                    const bool broken = activeMission->isBroken(rule);
+                    if (rule.type == RequirementType::NO_DAMAGE) status.rules.push_back({Art::Icon::Shield, "No damage", broken});
+                    if (rule.type == RequirementType::NO_BOOST) status.rules.push_back({Art::Icon::Speed, "No boost", broken});
+                    if (rule.type == RequirementType::FUEL_LIMIT)
+                        status.rules.push_back({Art::Icon::Drop, "Fuel " + to_string((int)rule.value) + "%+", broken});
                 }
-
-                // === Dialogue / objective box ===
-                sf::RectangleShape objPanel(sf::Vector2f(600.f, 70.f));
-                objPanel.setFillColor(sf::Color(15, 20, 30, 215));
-                objPanel.setOutlineThickness(1.5f);
-                objPanel.setOutlineColor(sf::Color(90, 105, 125));
-                objPanel.setPosition(sf::Vector2f(15.f, 175.f));
-                window.draw(objPanel);
-
-                sf::RectangleShape objAccent(sf::Vector2f(600.f, 3.f));
-                objAccent.setFillColor(sf::Color(0, 255, 150));
-                objAccent.setPosition(sf::Vector2f(15.f, 175.f));
-                window.draw(objAccent);
-
-                sf::Text obj(font, activeMission->getDialogue(), 15);
-                obj.setFillColor(sf::Color(235, 240, 250));
-                obj.setPosition(sf::Vector2f(30.f, 183.f));
-                window.draw(obj);
-
-                // === Where to go next: first the passenger, then the destination ===
-                const bool toPassenger = activePassenger && !activeMission->isPassengerPicked();
-                if (toPassenger || (activeMission->isPassengerPicked() && activeMission->getStatus() == 1)) {
-                    float destX = toPassenger ? activePassenger->getX() : activeMission->getTargetX();
-                    float destY = toPassenger ? activePassenger->getY() : activeMission->getTargetY();
-                    bool isPlayingNow = (dynamic_cast<PlayingScreen*>(currentState) != nullptr);
-                    if (isPlayingNow) {
-                        // World -> screen position using the current camera
-                        sf::Vector2f camC = camera.getCenter();
-                        sf::Vector2f camS = camera.getSize();
-                        float sx = (destX - camC.x) * (WINDOW_WIDTH / camS.x) + WINDOW_WIDTH / 2.f;
-                        float sy = (destY - camC.y) * (WINDOW_HEIGHT / camS.y) + WINDOW_HEIGHT / 2.f;
-
-                        float m = 70.f; // safe margin from screen edges
-                        // A passenger is easy to see right up to the edge
-                        float inset = toPassenger ? 10.f : m;
-                        bool onScreen = (sx >= inset && sx <= WINDOW_WIDTH - inset &&
-                                         sy >= inset && sy <= WINDOW_HEIGHT - inset);
-
-                        float pTime = worldAnimTimer;
-                        float pDist = std::sqrt((player->getX()-destX)*(player->getX()-destX) +
-                                                (player->getY()-destY)*(player->getY()-destY));
-
-                        if (onScreen && toPassenger) {
-                            // The passenger's name and beacon already show the spot
-                        } else if (onScreen) {
-                            // Pulsing gold diamond beacon in the player's view at the destination
-                            float r = 15.f + std::sin(pTime * 5.f) * 4.f;
-                            sf::ConvexShape diamond(4);
-                            diamond.setPoint(0, sf::Vector2f(0.f, -r));
-                            diamond.setPoint(1, sf::Vector2f(r, 0.f));
-                            diamond.setPoint(2, sf::Vector2f(0.f, r));
-                            diamond.setPoint(3, sf::Vector2f(-r, 0.f));
-                            diamond.setFillColor(sf::Color(255, 205, 0, 190));
-                            diamond.setOutlineThickness(3.f);
-                            diamond.setOutlineColor(sf::Color(255, 110, 0));
-                            diamond.setPosition(sf::Vector2f(sx, sy));
-                            window.draw(diamond);
-
-                            sf::Text destLbl(font, "DROP POINT", 11);
-                            destLbl.setFillColor(sf::Color(255, 205, 0));
-                            destLbl.setOutlineColor(sf::Color::Black);
-                            destLbl.setOutlineThickness(1.5f);
-                            sf::FloatRect dlb = destLbl.getLocalBounds();
-                            destLbl.setOrigin(sf::Vector2f(dlb.position.x + dlb.size.x/2.f, dlb.position.y + dlb.size.y/2.f));
-                            destLbl.setPosition(sf::Vector2f(sx, sy + r + 12.f));
-                            window.draw(destLbl);
-                        } else {
-                            // Off-screen compass arrow pointing to the passenger or destination
-                            sf::Vector2f center(WINDOW_WIDTH/2.f, WINDOW_HEIGHT/2.f);
-                            float dx = sx - center.x;
-                            float dy = sy - center.y;
-                            float ang = std::atan2(dy, dx);
-
-                            // Intersect the direction ray with the safe screen box
-                            float tBest = 1e9f;
-                            sf::Vector2f edge = center;
-                            auto candidate = [&](float t, float ex, float ey) {
-                                if (t > 0.001f && t < tBest) { tBest = t; edge = sf::Vector2f(ex, ey); }
-                            };
-                            if (std::fabs(dx) > 0.001f) {
-                                candidate((m - center.x) / dx, m, center.y + ((m - center.x)/dx) * dy);
-                                candidate((WINDOW_WIDTH - m - center.x) / dx, WINDOW_WIDTH - m, center.y + ((WINDOW_WIDTH - m - center.x)/dx) * dy);
-                            }
-                            if (std::fabs(dy) > 0.001f) {
-                                candidate((m - center.y) / dy, center.x + ((m - center.y)/dy) * dx, m);
-                                candidate((WINDOW_HEIGHT - m - center.y) / dy, center.x + ((WINDOW_HEIGHT - m - center.y)/dy) * dx, WINDOW_HEIGHT - m);
-                            }
-                            edge.x = std::max(m, std::min(WINDOW_WIDTH - m, edge.x));
-                            edge.y = std::max(m, std::min(WINDOW_HEIGHT - m, edge.y));
-                            // Beside or below the panels in the top left corner, not on them
-                            if (edge.x < 530.f && edge.y < 295.f) {
-                                if (edge.x > m) edge.x = 530.f;
-                                else edge.y = 295.f;
-                            }
-
-                            // Arrow graphic pointing +x, rotated toward the target
-                            sf::ConvexShape arrow(7);
-                            arrow.setPoint(0, sf::Vector2f(-13.f, -18.f));
-                            arrow.setPoint(1, sf::Vector2f(-13.f, -7.f));
-                            arrow.setPoint(2, sf::Vector2f(-28.f, -7.f));
-                            arrow.setPoint(3, sf::Vector2f(-28.f, 7.f));
-                            arrow.setPoint(4, sf::Vector2f(-13.f, 7.f));
-                            arrow.setPoint(5, sf::Vector2f(-13.f, 18.f));
-                            arrow.setPoint(6, sf::Vector2f(15.f, 0.f));
-                            arrow.setFillColor(sf::Color(255, 200, 0));
-                            arrow.setOutlineThickness(2.f);
-                            arrow.setOutlineColor(sf::Color(20, 10, 0));
-                            arrow.setRotation(sf::radians(std::atan2(sy - edge.y, sx - edge.x)));
-                            arrow.setPosition(edge);
-                            window.draw(arrow);
-
-                            // Distance + direction label next to the arrow
-                            std::string dir;
-                            if (ang > -0.7854f && ang <= 0.7854f) dir = "EAST";
-                            else if (ang > 0.7854f && ang <= 2.3562f) dir = "SOUTH";
-                            else if (ang > -2.3562f && ang <= -0.7854f) dir = "NORTH";
-                            else dir = "WEST";
-                            sf::Text destLbl(font, (toPassenger ? "PASSENGER" : dir) + "  " + std::to_string((int)pDist) + " m", 14);
-                            destLbl.setStyle(sf::Text::Bold);
-                            destLbl.setFillColor(sf::Color(255, 205, 0));
-                            destLbl.setOutlineColor(sf::Color::Black);
-                            destLbl.setOutlineThickness(2.f);
-                            sf::FloatRect dlb = destLbl.getLocalBounds();
-                            destLbl.setOrigin(sf::Vector2f(dlb.position.x + dlb.size.x/2.f, dlb.position.y + dlb.size.y/2.f));
-                            float len = std::sqrt(dx*dx + dy*dy) + 0.0001f;
-                            sf::Vector2f off(dx / len, dy / len);
-                            // Keep the whole label on screen, clear of the arrow
-                            const float half = dlb.size.x / 2.f + 10.f;
-                            sf::Vector2f at(edge.x + off.x * 34.f, edge.y + off.y * 34.f);
-                            at.x = std::max(half, std::min(WINDOW_WIDTH - half, at.x));
-                            if (std::fabs(at.x - edge.x) < half + 20.f && std::fabs(at.y - edge.y) < 34.f)
-                                at.y = edge.y + (off.y < 0.f ? -34.f : 34.f);
-                            destLbl.setPosition(at);
-                            window.draw(destLbl);
-                        }
-                    }
-                }
-
-                // === Controls hint bottom center ===
-                sf::Text ctrl(font, "WASD Move | SHIFT Boost | SPACE Pickup | R Repair | U Time | P Pause | H Help", 14);
-                ctrl.setFillColor(sf::Color(200, 210, 225, 200));
-                sf::FloatRect ctrlb = ctrl.getLocalBounds();
-                ctrl.setOrigin(sf::Vector2f(ctrlb.position.x + ctrlb.size.x/2.f, ctrlb.position.y + ctrlb.size.y/2.f));
-                ctrl.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT - 25.f));
-                window.draw(ctrl);
+                // First the passenger, then the destination
+                const bool toPassenger = activePassenger && !status.aboard;
+                const sf::Vector2f stop = toPassenger ? sf::Vector2f(activePassenger->getX(), activePassenger->getY())
+                                                      : sf::Vector2f(activeMission->getTargetX(), activeMission->getTargetY());
+                status.distance = (stop - sf::Vector2f(player->getX(), player->getY())).length();
+                status.stop = (stop - camera.getCenter()).componentWiseMul(window.getDefaultView().getSize().componentWiseDiv(camera.getSize()))
+                            + window.getDefaultView().getSize() / 2.f;
+                Hud::ride(window, *playingScreen, status, hudZoom, worldAnimTimer, true);
             }
         } 
         else {
             window.setView(screenView());
 
             // ui draw hbe
-            currentState->render(window, font);
-        }
-
-        // === PAUSE BUTTON, next to the status panel ===
-        if (isPlaying && !paused && !helpOpen && !isGameOver && !waitingForNextMission) {
-            window.setView(window.getDefaultView());
-            Ui::button(window, playingScreen->panelButtons(), static_cast<int>(PanelButton::Pause),
-                       sf::Vector2f(455.f, 14.f), sf::Vector2f(150.f, 46.f), "PAUSE   [ P ]", font, plainButton);
-        }
-
-        // === PAUSE MENU OVERLAY ===
-        if (paused && !helpOpen && isPlaying && !isGameOver && !waitingForNextMission) {
-            window.setView(window.getDefaultView());
-
-            sf::RectangleShape veil(sf::Vector2f(WINDOW_WIDTH, WINDOW_HEIGHT));
-            veil.setFillColor(sf::Color(5, 8, 15, 190));
-            window.draw(veil);
-
-            sf::RectangleShape pPanel(sf::Vector2f(560.f, 350.f));
-            pPanel.setFillColor(sf::Color(18, 24, 40, 248));
-            pPanel.setOutlineThickness(3.f);
-            pPanel.setOutlineColor(sf::Color(0, 170, 255));
-            pPanel.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 280.f, WINDOW_HEIGHT/2 - 175.f));
-            window.draw(pPanel);
-
-            sf::RectangleShape pAccent(sf::Vector2f(560.f, 4.f));
-            pAccent.setFillColor(sf::Color(0, 170, 255));
-            pAccent.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 280.f, WINDOW_HEIGHT/2 - 175.f));
-            window.draw(pAccent);
-
-            sf::Text pTitle(font, "PAUSED", 40);
-            pTitle.setStyle(sf::Text::Bold);
-            pTitle.setFillColor(sf::Color(0, 200, 255));
-            sf::FloatRect ptb = pTitle.getLocalBounds();
-            pTitle.setOrigin(sf::Vector2f(ptb.position.x + ptb.size.x/2.f, ptb.position.y + ptb.size.y/2.f));
-            pTitle.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 130.f));
-            window.draw(pTitle);
-
-            panelButton(PanelButton::Resume, "RESUME GAME   [ P / ESC ]", 0.f, -85.f, 440.f, UIPalette::NeonPink);
-            panelButton(PanelButton::Dashboard, "BACK TO DASHBOARD   [ B ]", 0.f, -29.f, 440.f, plainButton);
-            panelButton(PanelButton::Help, "CONTROLS / HELP   [ H ]", 0.f, 27.f, 440.f, plainButton);
-            panelButton(PanelButton::Quit, "QUIT GAME   [ Q ]", 0.f, 83.f, 440.f, sf::Color(120, 34, 56));
-
-            sf::Text pFoot(font, "Press P or ESC, or click PAUSE, anytime during a mission to open this menu.", 13);
-            pFoot.setFillColor(sf::Color(150, 165, 185));
-            sf::FloatRect pfb = pFoot.getLocalBounds();
-            pFoot.setOrigin(sf::Vector2f(pfb.position.x + pfb.size.x/2.f, pfb.position.y + pfb.size.y/2.f));
-            pFoot.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 + 152.f));
-            window.draw(pFoot);
-        }
-
-        // === HELP / CONTROLS OVERLAY ===
-        if (helpOpen && isPlaying && !isGameOver && !waitingForNextMission) {
-            window.setView(window.getDefaultView());
-
-            sf::RectangleShape veil(sf::Vector2f(WINDOW_WIDTH, WINDOW_HEIGHT));
-            veil.setFillColor(sf::Color(5, 8, 15, 200));
-            window.draw(veil);
-
-            sf::RectangleShape hPanel(sf::Vector2f(620.f, 540.f));
-            hPanel.setFillColor(sf::Color(18, 28, 20, 250));
-            hPanel.setOutlineThickness(3.f);
-            hPanel.setOutlineColor(sf::Color(0, 255, 150));
-            hPanel.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 310.f, WINDOW_HEIGHT/2 - 270.f));
-            window.draw(hPanel);
-
-            sf::Text hTitle(font, "CONTROLS & INSTRUCTIONS", 24);
-            hTitle.setStyle(sf::Text::Bold);
-            hTitle.setFillColor(sf::Color(0, 255, 150));
-            sf::FloatRect htb = hTitle.getLocalBounds();
-            hTitle.setOrigin(sf::Vector2f(htb.position.x + htb.size.x/2.f, htb.position.y + htb.size.y/2.f));
-            hTitle.setPosition(sf::Vector2f(WINDOW_WIDTH/2, WINDOW_HEIGHT/2 - 238.f));
-            window.draw(hTitle);
-
-            const char* helpLines[][2] = {
-                {"WASD / Arrow Keys", "Move the rickshaw"},
-                {"SHIFT", "Boost (faster, more fuel)"},
-                {"SPACE", "Pick up the passenger (drop off is automatic)"},
-                {"P / ESC", "Pause menu, or click PAUSE  (Resume / Back / Quit)"},
-                {"B", "Back to Dashboard (from pause)"},
-                {"H", "Show / hide this help"},
-                {"R", "Repair rickshaw (fuel + hull)"},
-                {"U", "Change time of day"},
-                {"1-5 (Dashboard)", "Choose a mission, or click it"},
-                {"U / G (Dashboard)", "Open the Garage / Upgrades shop"},
-                {"C (Dashboard)", "Create a CUSTOM mission (pick your own route)"},
-                {"Gold arrow", "Points to the passenger, then to the DROP POINT"},
-                {"Green beacon", "Location of the waiting passenger"},
-            };
-            float hy = WINDOW_HEIGHT/2 - 200.f;
-            for (const auto& line : helpLines) {
-                sf::Text t(font, line[0], 16);
-                t.setFillColor(sf::Color(255, 200, 0));
-                t.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 280.f, hy));
-                window.draw(t);
-                t.setString(line[1]);
-                t.setFillColor(sf::Color(225, 235, 245));
-                t.setPosition(sf::Vector2f(WINDOW_WIDTH/2 - 110.f, hy));
-                window.draw(t);
-                hy += 30.f;
-            }
-            panelButton(PanelButton::CloseHelp, "CLOSE   [ H ]", 0.f, 206.f, 220.f, UIPalette::NeonPink);
+            currentState->render(window);
         }
 
         // Stop engine/wind when not actively driving a mission
@@ -1550,7 +1159,7 @@ else {
         if (fadeLeft > 0.f) {
             window.setView(window.getDefaultView());
             sf::RectangleShape veil(window.getDefaultView().getSize());
-            veil.setFillColor(sf::Color(7, 9, 19, static_cast<std::uint8_t>(220.f * fadeLeft / FADE_TIME)));
+            veil.setFillColor(sf::Color(7, 26, 41, static_cast<std::uint8_t>(220.f * fadeLeft / FADE_TIME)));
             window.draw(veil);
             fadeLeft -= dt;
         }

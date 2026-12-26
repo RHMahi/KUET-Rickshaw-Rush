@@ -96,35 +96,7 @@ void Rickshaw::resetVisuals() {
     applyPaint(0);
 }
 
-void Rickshaw::applyPaint(int index) {
-    switch (index) {
-        case 0: // Classic Yellow
-            pose.body = sf::Color(255, 215, 0);
-            pose.hood = sf::Color(100, 150, 200);
-            pose.trim = sf::Color(200, 150, 50);
-            break;
-        case 1: // Crystal Blue
-            pose.body = sf::Color(60, 160, 255);
-            pose.hood = sf::Color(200, 230, 250);
-            pose.trim = sf::Color(40, 90, 160);
-            break;
-        case 2: // Racing Red
-            pose.body = sf::Color(235, 60, 60);
-            pose.hood = sf::Color(255, 230, 190);
-            pose.trim = sf::Color(150, 30, 30);
-            break;
-        case 3: // Royal Gold
-            pose.body = sf::Color(233, 150, 104);
-            pose.hood = sf::Color(255, 255, 200);
-            pose.trim = sf::Color(190, 110, 60);
-            break;
-        default: // Night Shadow
-            pose.body = sf::Color(70, 70, 90);
-            pose.hood = sf::Color(150, 160, 190);
-            pose.trim = sf::Color(45, 45, 60);
-            break;
-    }
-}
+void Rickshaw::applyPaint(int index) { pose.paint(index); }
 
 void Rickshaw::setTimeOfDay(int timeMode) {
     pose.lamp = timeMode == TIME_NIGHT ? 1.f : timeMode == TIME_AFTERNOON ? 0.45f : 0.f;

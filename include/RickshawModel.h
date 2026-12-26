@@ -22,6 +22,8 @@ struct RickshawPose {
     float lamp      = 0.f;      // headlight strength, 0 to 1
 
     sf::Color body, hood, trim;
+
+    void paint(int index);      // one of the garage's five paints
 };
 
 // Draws a three-wheeled cycle rickshaw with its driver. The parts are placed in 3D

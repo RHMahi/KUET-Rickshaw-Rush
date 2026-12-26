@@ -6,7 +6,7 @@
 
 **A mission-based rickshaw driving game set on a hand-mapped recreation of the Khulna University of Engineering & Technology (KUET) campus, written in C++17 with SFML 3 and a focus on object-oriented design.**
 
-Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run time. There are no sprite sheets.
+Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run time, and so are the menus, which look like Bangladeshi rickshaw art: painted plates, lotus, peacocks and hand lettering. There are no sprite sheets.
 
 <p align="center">
   <img alt="C++" src="https://img.shields.io/badge/C%2B%2B-17-00599C?style=for-the-badge&logo=cplusplus&logoColor=white">
@@ -56,14 +56,13 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 
 | Screen | Preview |
 |---|---|
-| **Driver Portal (Login / Register)** | ![Login](screenshots/01_login_screen.png) |
-| **Driver Dashboard** | ![Dashboard](screenshots/02_driver_dashboard.png) |
+| **Log in / Register** | ![Login](screenshots/01_login_screen.png) |
+| **Dashboard** | ![Dashboard](screenshots/02_driver_dashboard.png) |
 | **Garage / Upgrades** | ![Garage](screenshots/03_garage_upgrades.png) |
 | **Mission 1: Campus Map** | ![Gameplay](screenshots/04_gameplay_map.png) |
 | **On the road** | ![Driving](screenshots/05_gameplay_driving.png) |
+| **Custom ride** | ![Custom ride](screenshots/06_custom_ride.png) |
 
-> The menu screenshots were taken with an optional `background.png` photo in the game folder. That image is not part of this repository, so a fresh build shows the animated neon background on its own (see [Known Limitations](#known-limitations)).
->
 > Press **F12** in-game to save your own screenshots as PNGs in the game folder.
 
 ---
@@ -78,10 +77,11 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 - Collisions with buildings and road hazards (potholes, speed breakers); gates, the library and monuments are drivable
 - Garage upgrades saved per account: speed, fuel tank, armor, permanent turbo, 5 paint colours
 - Synthesized sounds: chain, tyres and a creaking frame while you ride, a rickshaw bell at the pickup, wind and menu sounds, plus streaming background music
-- Off-screen compass arrow with live distance to the passenger, then to the drop point, and a gold diamond when the drop point is on screen
-- Every menu works with the mouse as well as the keyboard, and fits small windows
+- A yellow arrow with the live distance points to the passenger, then to the drop point, where a marker shows the spot
+- Menus painted in rickshaw art style (রিকশাচিত্র), with the 5 missions as stops along a road, a garage where you try a paint on before buying it, and Bangla lettering
+- Every menu works with the mouse as well as the keyboard, and fits any window, from an upright phone to a 4K screen
 - Accounts with saved balance, unlocked missions, high score and upgrades; passwords stored as salted Argon2id hashes
-- Pause, help, game-over and mission-complete overlays, and an on-screen PAUSE button
+- Pause, help, game-over and mission-complete overlays, and an on-screen Pause button
 - F12 screenshot capture
 - Three time-of-day settings (`U` in game)
 
@@ -180,7 +180,7 @@ Driving is in `src/Rickshaw.cpp` / `include/Rickshaw.h`, the drawing in `src/Ric
 - A pothole or speed breaker costs 40% of the speed as well as the damage
 - The motion is worked out in steps of at most 1/120 s, so it is the same at any frame rate
 - The rickshaw stays inside the campus bounds
-- At 0 fuel the rickshaw stops until you press `R` (mechanic: full fuel and hull)
+- At 0 fuel the rickshaw stops until you press `R` (mechanic: full fuel and body)
 - Fuel is shown as a percentage of your tank, so an upgraded tank still reads 0-100%
 - The world only runs while a mission is on screen; starting any mission puts the rickshaw back at the main gate, repaired
 
@@ -196,17 +196,17 @@ Driving is in `src/Rickshaw.cpp` / `include/Rickshaw.h`, the drawing in `src/Ric
 
 | Upgrade | Levels | Cost (TK) | Effect in game |
 |---|---|---|---|
-| Speed Engine | 0-3 | 300 / 500 / 800 | Speed x `1.0 + 0.15 x level` (up to x1.45) |
-| Fuel Tank | 0-3 | 200 / 350 / 600 | Tank holds `100 + 50 x level` (up to 250) |
-| Armor Plating | 0-3 | 250 / 400 / 650 | Damage x `1.0 - 0.20 x level` (down to x0.4), at least 1 per hit |
-| Permanent Turbo | 0/1 | 1000 | Turbo always on |
+| Faster gears | 0-3 | 300 / 500 / 800 | Speed x `1.0 + 0.15 x level` (up to x1.45) |
+| Bigger fuel tank | 0-3 | 200 / 350 / 600 | Tank holds `100 + 50 x level` (up to 250) |
+| Stronger body | 0-3 | 250 / 400 / 650 | Damage x `1.0 - 0.20 x level` (down to x0.4), at least 1 per hit |
+| Turbo | 0/1 | 1000 | Turbo always on |
 | Paint | 5 colours | 150 each | Classic Yellow, Crystal Blue, Racing Red, Royal Gold, Night Shadow |
 
 Separately, pressing `T` during missions 4 and 5 or a custom ride turns turbo on until the next mission starts.
 
 ### Damage
 
-`takeDamage` reduces hull health (never below 0) and notifies the active mission, which is how the "No Damage" condition is tracked. Running out of hull has no other effect.
+`takeDamage` reduces the body's health (never below 0) and notifies the active mission, which is how the "No Damage" condition is tracked. Reaching 0 has no other effect.
 
 ---
 
@@ -235,8 +235,8 @@ Implemented in `include/Missions.h` (base class `PassengerMission`, which implem
    - `NO_DAMAGE`: fails if any damage was taken since the mission started
    - `FUEL_LIMIT`: fails if remaining fuel is below the threshold, as a percentage of your tank
    - `NO_BOOST`: fails if you boosted (`Left Shift` while driving) at any point since the mission started
-5. **Success:** the fare is added to your balance, the next mission is unlocked, and the mission-complete panel appears; click **NEXT MISSION** or press **Enter** to go on, or **DASHBOARD** / **Esc** to go back
-6. **Failure:** game over panel; **RETRY** / **R** plays the mission again, **DASHBOARD** / **Esc** goes back
+5. **Success:** the fare is added to your balance, the next mission is unlocked, and the mission-complete panel appears; click **Next ride** or press **Enter** to go on, or **Dashboard** / **Esc** to go back
+6. **Failure:** a panel says what went wrong; **Try again** / **R** plays the mission again, **Dashboard** / **Esc** goes back
 
 ### The 5 story missions
 
@@ -248,17 +248,17 @@ Implemented in `include/Missions.h` (base class `PassengerMission`, which implem
 | 4 | Liton (Hall Student) | Shaheed Minar -> Amar Ekushey Hall | 80 TK | 40 s | No Boost |
 | 5 | Gate er Guard | Amar Ekushey Hall -> KUET Main Gate | 150 TK | 70 s | No Damage, Fuel >= 40%, No Boost |
 
-After mission 5, click DASHBOARD or press Esc on the mission-complete panel to go back to the dashboard, or press Enter to see the final panel with "Missions Completed: 5 / 5" first.
+After mission 5, click Dashboard or press Esc on the result panel to go back to the dashboard, or press Enter to see the "All 5 rides done!" panel first.
 
-### Custom Mission Builder (CUSTOM RIDE or `C` on the dashboard)
+### Custom Mission Builder (Custom ride or `C` on the dashboard)
 
-- A scaled mini-map shows buildings and roads, with a crosshair cursor
+- A scaled map shows roads, ponds, buildings and the best-known places, with a ring as the marker
 - **Click the map** to set the pickup point (snapped to the nearest road), then the destination. Another click moves the destination
-- **WASD / arrow keys** move the crosshair 15 units per press, and **Space** sets a point like a click does
-- The destination must be at least 150 units from the pickup point; **RESET POINTS** or **Backspace** starts over
+- **WASD / arrow keys** move the marker 15 units per press, and **Space** sets a point like a click does
+- The destination must be at least 150 units from the pickup point; **Clear both points** or **Backspace** starts over
 - The **- / +** buttons or keys change the fare (20-1000 TK, steps of 20); the buttons next to the time or **`[` / `]`** change the time limit (10-300 s, steps of 5)
-- **START RIDE** or **Enter** starts the ride; **BACK**, **Esc** or **C** returns to the dashboard
-- Custom rides only have a time limit. They are practice rides: their fare is shown but **not added to your balance**, and they don't unlock missions. After delivering, click DASHBOARD or press Enter to return to the dashboard.
+- **Start ride** or **Enter** starts the ride; **Back**, **Esc** or **C** returns to the dashboard
+- Custom rides only have a time limit. They are practice rides: their fare is **not added to your balance**, and they don't unlock missions. After delivering, click Dashboard or press Enter to return to the dashboard.
 
 ---
 
@@ -268,12 +268,12 @@ Implemented in `src/Auth.cpp`, `src/PasswordHash.cpp` and `src/SafeFile.cpp`.
 
 ### Signing in
 
-The login screen has two tabs, **LOG IN** and **REGISTER**. Click a tab, or switch with the `Left` / `Right` arrow keys.
+The login screen has two tabs, **Log in** and **Register**. Click a tab, or switch with the `Left` / `Right` arrow keys.
 
-- **Log in:** type your username and password and click **LOG IN** or press **Enter**. If there is no account with that name, the game offers to register it (click the link or press **Enter** again) and keeps what you typed. Logging in never creates an account.
+- **Log in:** type your username and password and click **Log in** or press **Enter**. If there is no account with that name, the game offers to register it (click the link or press **Enter** again) and keeps what you typed. Logging in never creates an account.
 - **Register:** choose a username and type the password twice. If the name is taken, the game offers to log in instead.
-- **SHOW** / **HIDE** in the password box shows or hides what you typed
-- The label at the bottom shows where you are: "Not logged in", "Signing up...", "Signed up", "Logging in..." or "Logged in". On the dashboard it shows your name, next to the **LOG OUT** button.
+- **Show** / **Hide** in the password box shows or hides what you typed
+- The label at the bottom shows where you are: "Not logged in", "Signing up...", "Signed up", "Logging in..." or "Logged in". The dashboard greets you by name, next to your balance and the **Log out** button.
 - New usernames must be **3-20 characters** from `A-Z a-z 0-9 _ . -` (no spaces)
 
 ### Save file (`users.txt`, created next to the game on first registration)
@@ -295,11 +295,11 @@ username passwordHash earnings unlockedMission highScore speed fuel armor turbo 
 
 | Screen | Purpose |
 |---|---|
-| `LoginScreen` | LOG IN and REGISTER tabs |
-| `DashboardScreen` | Balance, unlocked missions and high score; mission buttons (or `1-5`), GARAGE (`U`/`G`) and CUSTOM RIDE (`C`) |
-| `UpgradeScreen` | Garage: BUY buttons or keys `1-4` for upgrades, colours or keys `5-9` for paint, BACK (`Esc`/`Backspace`) |
+| `LoginScreen` | Log in and Register tabs |
+| `DashboardScreen` | Balance, unlocked missions and high score; the missions as stops on a road (click or `1-5`), Garage (`U`/`G`) and Custom ride (`C`) |
+| `UpgradeScreen` | Garage: price buttons or keys `1-4` for upgrades, colours or keys `5-9` for paint, Back (`Esc`/`Backspace`) |
 | `CustomMissionScreen` | The mission builder described above |
-| `PlayingScreen` | Marks that a mission is running; the game world and HUD are drawn in `src/main.cpp` |
+| `PlayingScreen` | Marks that a mission is running; the game world is drawn in `src/main.cpp`, the HUD and panels in `src/Hud.cpp` |
 
 ---
 
@@ -316,13 +316,19 @@ The sounds are worked out from code in `src/SoundSynth.cpp` at start-up and play
 
 ## HUD & UI
 
-- **Top-left panel:** mission number, score, fuel bar, hull bar, timer bar (after pickup) and an objective box
-- **Passenger:** until pickup, a gold arrow at the screen edge shows the direction and distance to a passenger who is off screen
-- **Drop point:** a pulsing gold diamond and "DROP POINT" label when on screen; otherwise a gold arrow at the screen edge with direction (N/S/E/W) and distance
-- **PAUSE button:** next to the top-left panel while you drive
-- **Overlays:** pause menu (`P`/`Esc` or the PAUSE button), help (`H`), mission complete, game over; their buttons can be clicked
-- Menus share a neon style and their mouse handling (`src/Ui.cpp`)
+- **Top-left panel:** mission number, score, what to do now, the ride's rules (a broken one turns red), fuel and body bars, and a clock that runs from the pickup and turns red for the last 10 seconds
+- **Passenger:** until pickup, a yellow arrow at the screen edge shows the way and the distance to a passenger who is off screen
+- **Drop point:** a bouncing marker with "Drop here" when on screen; otherwise a yellow arrow at the screen edge with the place and the distance
+- **Pause button:** next to the top-left panel while you drive
+- **Panels:** pause menu (`P`/`Esc` or the Pause button), help (`H`), ride done and ride failed; their buttons can be clicked
+- The HUD and panels grow with the window (`src/Hud.cpp`)
 - **F12** saves `kuet_rickshaw_shot_NN.png` in the game folder, using the next free number
+
+### The rickshaw art look
+
+- Everything is painted from triangles in code: `src/Painter.cpp` has the brushes, `src/RickshawArt.cpp` the lotus borders, hood fringe, peacocks, sunset and icons, and `src/Ui.cpp` the buttons, fields and text
+- The colours are the enamel paints of a rickshaw (`Enamel` in `include/RickshawArt.h`)
+- SFML can't join Bangla letters, so `tools/make_lettering.py` shapes each phrase beforehand and stores it as one picture in `assets/fonts/RickshawLettering.ttf`
 
 ---
 
@@ -374,18 +380,18 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 
 ## Usage
 
-1. **Launch** the game and log in, or open the **REGISTER** tab to create an account.
-2. On the **Dashboard**, click an unlocked story mission (or press `1`-`5`), **GARAGE** (`U`/`G`) or **CUSTOM RIDE** (`C`).
-3. Follow the gold arrow to the passenger's beacon and press **Space** to pick them up.
-4. Follow the gold diamond or the edge arrow to the drop point before time runs out, while meeting the mission's conditions.
+1. **Launch** the game and log in, or open the **Register** tab to create an account.
+2. On the **Dashboard**, click an unlocked story mission (or press `1`-`5`), **Garage** (`U`/`G`) or **Custom ride** (`C`).
+3. Follow the yellow arrow to the passenger's beacon and press **Space** to pick them up.
+4. Follow the arrow to the drop point before time runs out, while meeting the mission's conditions.
 5. Complete missions to earn TK and unlock the next one, then spend TK in the Garage.
 
 ### Example: building a custom ride
 
-1. On the Dashboard, click **CUSTOM RIDE** or press **C**.
-2. Click the map to set the pickup point, and click again to set the destination. With the keyboard, move the crosshair with **WASD**/arrows and press **Space** for each.
+1. On the Dashboard, click **Custom ride** or press **C**.
+2. Click the map to set the pickup point, and click again to set the destination. With the keyboard, move the marker with **WASD**/arrows and press **Space** for each.
 3. Adjust the fare and the time with the **-** and **+** buttons, or with **`-`/`+`** and **`[`/`]`**.
-4. Click **START RIDE** or press **Enter**.
+4. Click **Start ride** or press **Enter**.
 
 ---
 
@@ -399,7 +405,7 @@ Menus and panels work with the mouse alone; the keys below do the same.
 |---|---|
 | Type | Enter username / password |
 | `Tab` / `Shift+Tab` | Next / previous field |
-| `Left` / `Right` | LOG IN / REGISTER tab |
+| `Left` / `Right` | Log in / Register tab |
 | `Backspace` | Delete a character |
 | `Enter` | Next field, then log in or create the account |
 
@@ -413,25 +419,25 @@ Username and password need the keyboard; everything else can be clicked.
 | `U` / `G` | Open the Garage |
 | `C` | Open the Custom Mission Builder |
 
-To switch accounts, click **LOG OUT** in the top left corner.
+To switch accounts, click **Log out** at the top.
 
 ### Garage
 
 | Key | Action |
 |---|---|
-| `1` / `2` / `3` | Buy the next Speed / Fuel Tank / Armor level |
-| `4` | Buy Permanent Turbo |
+| `1` / `2` / `3` | Buy the next level of Faster gears / Bigger fuel tank / Stronger body |
+| `4` | Buy Turbo |
 | `5` - `9` | Buy a paint colour (the one in use is never charged again) |
 | `Up` / `Down`, `Enter` | Move the highlight, buy the highlighted item |
 | `Esc` / `Backspace` | Back to the Dashboard |
 
-With the mouse, click **BUY** on an upgrade. For paint, click a colour and then its **BUY** button.
+With the mouse, click the price of an upgrade. For paint, click a colour to see it on your rickshaw, then **Paint it**.
 
 ### Custom Mission Builder
 
 | Key | Action |
 |---|---|
-| `W A S D` / arrows | Move the crosshair |
+| `W A S D` / arrows | Move the marker |
 | `Space` | Set pickup, then destination |
 | `Backspace` | Reset both points |
 | `-` / `+` | Fare down / up |
@@ -447,9 +453,9 @@ With the mouse, click **BUY** on an upgrade. For paint, click a colour and then 
 | `Left Shift` | Boost while driving (faster, more fuel; counts as "boost" for No Boost missions) |
 | `Space` | Pick up the passenger |
 | `T` | Turbo (missions 4-5 and custom rides) |
-| `R` | Mechanic when out of fuel (full fuel and hull); retry on the game-over panel |
+| `R` | Mechanic when out of fuel (full fuel and body); try again after a failed ride |
 | `U` | Cycle time of day (morning / afternoon tint / night tint) |
-| `P` / `Esc`, or click **PAUSE** | Pause / resume |
+| `P` / `Esc`, or click **Pause** | Pause / resume |
 | `H` | Show / hide help |
 | `B` | Back to the Dashboard (while paused; resets the run) |
 | `Q` | Quit (while paused) |
@@ -468,7 +474,7 @@ make test
 Runs the unit tests in `tests/` (doctest). They need no window or GPU and cover:
 
 - Password hashing, unique salts, legacy-account verification and migration
-- The login and register forms, clicks on buttons, and fitting menus to small windows
+- The login and register forms, clicks on buttons, and fitting menus to small and very large windows
 - Dashboard, garage and mission builder: locked missions, prices, paint, points, fare and time limits
 - Username rules, including the old "spaces in usernames" account-overwrite problem
 - Atomic saving: backups, failed writes, unreadable or deleted `users.txt`
@@ -488,7 +494,7 @@ Gameplay, visuals and audio are checked by hand with the checklist in [docs/TEST
 These are known differences between the game's intent and its current behaviour:
 
 - The high score is the total of the current session; the minimap is drawn in world coordinates, so on most screen sizes it sits off the campus and isn't visible.
-- `background.png` (the menu photo in the screenshots) is optional and not included; `assets/lv1.tmx` is unused.
+- `assets/lv1.tmx` is unused.
 
 ---
 
@@ -497,9 +503,13 @@ These are known differences between the game's intent and its current behaviour:
 ```
 KUET-Rickshaw-Rush/
 ├── src/
-│   ├── main.cpp             # Game loop, world drawing, HUD, collisions, screenshots
-│   ├── Auth.cpp             # Accounts, menu screens, Custom Mission Builder
-│   ├── Ui.cpp               # Menu drawing, mouse clicks, fitting menus to small windows
+│   ├── main.cpp             # Game loop, world drawing, collisions, screenshots
+│   ├── Auth.cpp             # Accounts, and what the menu screens do
+│   ├── Screens.cpp          # How the menu screens look
+│   ├── Hud.cpp              # Ride panel, arrow, pause, help and result panels
+│   ├── Ui.cpp               # Buttons, fields, text, mouse clicks, fitting menus to the window
+│   ├── RickshawArt.cpp      # Painted plates, lotus, peacocks, sunset, icons
+│   ├── Painter.cpp          # Brushes: petals, discs, strokes, rounded plates
 │   ├── PasswordHash.cpp     # Argon2id hashing (libsodium) + legacy migration
 │   ├── SafeFile.cpp         # Atomic file replace + safe reading
 │   ├── Campus.cpp           # Campus map: buildings & road network
@@ -512,6 +522,7 @@ KUET-Rickshaw-Rush/
 │   └── SoundManager.cpp     # Plays sounds and streams the music
 ├── include/
 │   ├── Auth.h               # Screens, user profile, account manager
+│   ├── Hud.h, Ui.h, RickshawArt.h, Painter.h
 │   ├── PasswordHash.h, SafeFile.h
 │   ├── Campus.h             # Campus geometry
 │   ├── Missions.h           # PassengerMission, Mission1-5, CustomMission
@@ -524,9 +535,10 @@ KUET-Rickshaw-Rush/
 ├── tests/                   # doctest unit tests (doctest.h is vendored, MIT)
 ├── docs/TESTING.md          # Manual gameplay test checklist
 ├── assets/
-│   ├── fonts/               # LiberationSans-Regular.ttf + its licence (SIL OFL 1.1)
+│   ├── fonts/               # Map, menu and Bangla lettering fonts + licences (SIL OFL 1.1)
 │   ├── bg music.mp3         # Background music
 │   └── lv1.tmx              # Unused
+├── tools/make_lettering.py  # Makes the Bangla lettering font (needed only to change it)
 ├── screenshots/             # README images
 ├── .github/workflows/       # Windows CI
 ├── Makefile
@@ -561,6 +573,7 @@ This project is licensed under the **Apache License 2.0**; see [LICENSE](LICENSE
 Third-party components:
 
 - **Liberation Sans** font (`assets/fonts/`): SIL Open Font License 1.1, see `assets/fonts/LICENSE-LiberationSans.txt`
+- **Hind Siliguri**, **Shrikhand** and the lettering made from **Galada** (`assets/fonts/`): SIL Open Font License 1.1, see `assets/fonts/LICENSE-menu-fonts.txt`
 - **doctest** (`tests/doctest.h`): MIT License, see `tests/LICENSE-doctest.txt`
 - **SFML** and **libsodium** are linked from MSYS2 packages: zlib/libpng license and ISC license respectively
 

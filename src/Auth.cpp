@@ -234,14 +234,6 @@ namespace KUET {
             if (key >= Key::Numpad0 && key <= Key::Numpad9) return (int)key - (int)Key::Numpad0;
             return -1;
         }
-
-        void drawBackButton(sf::RenderWindow& window, Hotspots& spots, int id, const sf::Font& font) {
-            spots.add(id, sf::FloatRect(sf::Vector2f(0.f, 0.f), sf::Vector2f(170.f, 100.f)));
-            button(window, spots, id, sf::Vector2f(20.f, 22.f), sf::Vector2f(130.f, 60.f), "<  BACK", font,
-                   sf::Color(44, 58, 92));
-        }
-
-        const sf::Color ButtonOff(60, 66, 82);   // a button that can't do anything yet
     }
 
     // ===================== LOGIN SCREEN =====================
@@ -385,135 +377,6 @@ namespace KUET {
         return this;
     }
 
-    void LoginScreen::render(sf::RenderWindow& window, const sf::Font& font) {
-        animTimer += 1.f / 60.f;
-        cursorTimer += 1.f / 60.f;
-
-        const sf::Vector2f ws = window.getView().getSize();
-        const float cx = std::round(ws.x / 2.f), top = std::round(ws.y / 2.f) - 280.f;
-        const float left = cx - 200.f, width = 400.f;
-        const bool registering = form == Form::Register;
-        const bool busy = status != Status::Idle;
-        spots.clear();
-
-        drawBackground(window, 0.f);
-        drawAnimatedNeonBackground(window, animTimer, true);
-
-        // Center neon panel
-        drawNeonPanel(window, sf::Vector2f(cx - 270.f, top), sf::Vector2f(540.f, 560.f), UIPalette::NeonCyan);
-
-        // Title with neon glow
-        sf::Text title(font, "KUET RICKSHAW RUSH", 36);
-        title.setStyle(sf::Text::Bold);
-        title.setFillColor(UIPalette::TextMain);
-        float glowPulse = 0.6f + 0.4f * std::sin(animTimer * 2.5f);
-        title.setOutlineThickness(2.f);
-        title.setOutlineColor(sf::Color(
-            (std::uint8_t)(UIPalette::NeonPink.r),
-            (std::uint8_t)(UIPalette::NeonPink.g * 0.5f + glowPulse * 100.f),
-            (std::uint8_t)(UIPalette::NeonPink.b)));
-        sf::FloatRect tb = title.getLocalBounds();
-        title.setOrigin(sf::Vector2f(tb.position.x + tb.size.x / 2.f, tb.position.y + tb.size.y / 2.f));
-        title.setPosition(sf::Vector2f(cx, top + 34.f));
-        window.draw(title);
-
-        drawCentered(window, font, "DRIVER PORTAL  //  NEON ACCESS", 13, UIPalette::NeonCyan2, cx, top + 68.f);
-
-        // LOG IN | REGISTER
-        struct Tab { Button id; const char* label; bool active; };
-        const Tab tabs[2] = {{LogInTab, "LOG IN", !registering}, {RegisterTab, "REGISTER", registering}};
-        for (int i = 0; i < 2; ++i) {
-            const sf::FloatRect area(sf::Vector2f(left + i * width / 2.f, top + 90.f), sf::Vector2f(width / 2.f, 42.f));
-            spots.add(tabs[i].id, area);
-            const bool hover = !busy && spots.contains(area);
-            sf::RectangleShape body(area.size);
-            body.setPosition(area.position);
-            const sf::Color pink = UIPalette::NeonPink;
-            body.setFillColor(sf::Color(pink.r, pink.g, pink.b, tabs[i].active ? 55 : hover ? 28 : 0));
-            window.draw(body);
-            sf::RectangleShape line(sf::Vector2f(area.size.x, tabs[i].active ? 3.f : 1.f));
-            line.setPosition(sf::Vector2f(area.position.x, area.position.y + area.size.y));
-            line.setFillColor(tabs[i].active ? pink : sf::Color(90, 110, 150));
-            window.draw(line);
-            drawCentered(window, font, tabs[i].label, 15,
-                         tabs[i].active || hover ? sf::Color::White : sf::Color(160, 175, 205),
-                         area.position.x + area.size.x / 2.f, area.position.y + area.size.y / 2.f, true);
-        }
-
-        // Input boxes
-        const bool cursorVisible = !busy && (int)(cursorTimer * 2) % 2 == 0;
-        auto input = [&](Button id, Field which, const char* label, const string& value, float y, bool secret) {
-            const sf::Vector2f pos(left, y), size(width, 46.f);
-            const bool focused = field == which;
-            spots.add(id, sf::FloatRect(pos - sf::Vector2f(0.f, 22.f), size + sf::Vector2f(0.f, 22.f)));
-            drawNeonInput(window, pos, size, focused, label, font);
-            const bool toggle = which == Field::Password;
-            sf::Text text(font, secret && !showPassword ? string(value.size(), '*') : value, 20);
-            // Long text: show the end, where the player is typing
-            while (text.getLocalBounds().size.x > width - (toggle ? 90.f : 36.f)) {
-                sf::String shorter = text.getString();
-                shorter.erase(0);
-                text.setString(shorter);
-            }
-            if (focused && cursorVisible) text.setString(text.getString() + "|");
-            text.setFillColor(sf::Color::White);
-            text.setPosition(sf::Vector2f(pos.x + 14.f, pos.y + 10.f));
-            window.draw(text);
-            if (toggle) {
-                const sf::FloatRect area(sf::Vector2f(left + width - 64.f, y), sf::Vector2f(64.f, size.y));
-                spots.add(ShowPassword, area);
-                drawCentered(window, font, showPassword ? "HIDE" : "SHOW", 12,
-                             !busy && spots.contains(area) ? sf::Color::White : UIPalette::NeonCyan2,
-                             left + width - 32.f, y + size.y / 2.f, true);
-            }
-        };
-
-        float buttonY;
-        if (registering) {
-            input(UsernameBox, Field::Username, "USERNAME", uname, top + 168.f, false);
-            input(PasswordBox, Field::Password, "PASSWORD", pass, top + 263.f, true);
-            input(AgainBox, Field::Again, "PASSWORD AGAIN", again, top + 338.f, true);
-            sf::Text rule(font, "3-20 letters, digits, _ . or -", 12);
-            rule.setFillColor(UIPalette::TextSub);
-            rule.setPosition(sf::Vector2f(left, top + 218.f));
-            window.draw(rule);
-            buttonY = top + 399.f;
-        } else {
-            input(UsernameBox, Field::Username, "USERNAME", uname, top + 178.f, false);
-            input(PasswordBox, Field::Password, "PASSWORD", pass, top + 264.f, true);
-            drawCentered(window, font, "TAB: next field     LEFT / RIGHT: Log in or Register", 11,
-                         UIPalette::TextSub, cx, top + 326.f);
-            buttonY = top + 350.f;
-        }
-
-        const char* action = registering ? "CREATE ACCOUNT" : "LOG IN";
-        const sf::Vector2f buttonPos(left, buttonY), buttonSize(width, 50.f);
-        if (busy) drawNeonButton(window, buttonPos, buttonSize, action, font, sf::Color(90, 60, 85));
-        else button(window, spots, Submit, buttonPos, buttonSize, action, font, UIPalette::NeonPink, animTimer);
-
-        // What went wrong, then a link to the other form
-        if (!message.empty())
-            drawCentered(window, font, message, 14, sf::Color(255, 120, 160), cx, buttonY + 68.f);
-        if (!busy) {
-            const string link = offerSwitch ? (registering ? "Log in to it  [ ENTER ]" : "Register it  [ ENTER ]")
-                                            : (registering ? "Have an account? Log in" : "New driver? Register");
-            const sf::FloatRect area(sf::Vector2f(cx - 120.f, buttonY + 78.f), sf::Vector2f(240.f, 26.f));
-            spots.add(SwitchForm, area);
-            drawCentered(window, font, link, 14, spots.contains(area) ? sf::Color::White : UIPalette::NeonCyan2,
-                         cx, buttonY + 91.f, true);
-        }
-
-        // Where the player stands
-        const char* label = status == Status::Idle ? "Not logged in"
-                          : status == Status::Working ? (registering ? "Signing up..." : "Logging in...")
-                                                      : (registering ? "Signed up" : "Logged in");
-        const sf::Color color = status == Status::Idle ? UIPalette::TextSub
-                              : status == Status::Working ? sf::Color(255, 190, 110) : sf::Color(95, 233, 168);
-        drawStatusPill(window, font, label, color, cx, top + 506.f, true);
-
-        drawCentered(window, font, "KUET CAMPUS EDITION  v3.0  //  NEON", 11, UIPalette::TextSub, cx, top + 546.f);
-    }
-
     // ===================== DASHBOARD SCREEN =====================
 
     ScreenState* DashboardScreen::handleInput(const sf::Event& event) {
@@ -544,166 +407,6 @@ namespace KUET {
         return new LoginScreen();
     }
 
-    void DashboardScreen::render(sf::RenderWindow& window, const sf::Font& font) {
-        animTimer += 1.f / 60.f;
-        if (noticeTimer > 0.f) noticeTimer -= 1.f / 60.f;
-        const sf::Vector2f ws = window.getView().getSize();
-        const float cx = std::round(ws.x / 2.f);
-
-        drawBackground(window, 0.f);
-        drawAnimatedNeonBackground(window, animTimer, true);
-        spots.clear();
-
-        // Who is logged in, and the way out
-        const std::string unameStr = AuthManager::getCurrentUser().getUsername();
-        const sf::FloatRect pill = drawStatusPill(window, font, "Logged in: " + unameStr,
-                                                  sf::Color(95, 233, 168), 18.f, 16.f, false);
-        const sf::FloatRect out(sf::Vector2f(pill.position.x + pill.size.x + 10.f, 16.f), sf::Vector2f(92.f, 28.f));
-        // Easy to hit with a finger: the space around the button counts too
-        spots.add(LogOut, sf::FloatRect(sf::Vector2f(out.position.x - 5.f, 0.f), sf::Vector2f(out.size.x + 20.f, 58.f)));
-        sf::RectangleShape outBox(out.size);
-        outBox.setPosition(out.position);
-        outBox.setFillColor(sf::Color(10, 16, 28, 215));
-        outBox.setOutlineThickness(1.5f);
-        outBox.setOutlineColor(spots.contains(out) ? sf::Color::White : sf::Color(90, 110, 150));
-        window.draw(outBox);
-        drawCentered(window, font, "LOG OUT", 13, spots.contains(out) ? sf::Color::White : UIPalette::TextSub,
-                     out.position.x + out.size.x / 2.f, out.position.y + out.size.y / 2.f, true);
-
-        // Header neon panel
-        const float top = 60.f;
-        drawNeonPanel(window, sf::Vector2f(cx - 440.f, top), sf::Vector2f(880.f, 120.f), UIPalette::NeonGold);
-
-        sf::Text title(font, "DRIVER DASHBOARD", 34);
-        title.setStyle(sf::Text::Bold);
-        title.setFillColor(UIPalette::TextMain);
-        sf::FloatRect tb = title.getLocalBounds();
-        title.setOrigin(sf::Vector2f(tb.position.x + tb.size.x / 2.f, 0));
-        title.setPosition(sf::Vector2f(cx, top + 15.f));
-        window.draw(title);
-
-        sf::Text welc(font, (newAccount ? "WELCOME, " : "WELCOME BACK, ") + unameStr, 18);
-        welc.setFillColor(UIPalette::NeonGold);
-        welc.setStyle(sf::Text::Bold);
-        sf::FloatRect wb = welc.getLocalBounds();
-        welc.setOrigin(sf::Vector2f(wb.position.x + wb.size.x / 2.f, 0));
-        welc.setPosition(sf::Vector2f(cx, top + 82.f));
-        window.draw(welc);
-
-        int earnings = AuthManager::getCurrentUser().getTotalEarnings();
-        int unlocked = AuthManager::getCurrentUser().getUnlockedMission();
-        int highScore = AuthManager::getCurrentUser().getHighestScore();
-
-        // Stat cards row
-        const float cardW = 270.f, cardH = 150.f, gap = 24.f;
-        float startX = cx - (cardW * 3 + gap * 2) / 2.f;
-        float cardY = top + 155.f;
-
-        struct StatCard { std::string label; std::string value; std::string unit; sf::Color color; };
-        StatCard cards[3] = {
-            {"TOTAL BALANCE", to_string(earnings), "TK", UIPalette::NeonGold},
-            {"MISSIONS UNLOCKED", to_string(std::min(unlocked, 5)) + " / 5", "", UIPalette::NeonCyan2},
-            {"HIGHEST SCORE", to_string(highScore), "XP", UIPalette::NeonPink2}
-        };
-
-        for (int i = 0; i < 3; ++i) {
-            float x = startX + i * (cardW + gap);
-            drawNeonCard(window, sf::Vector2f(x, cardY), sf::Vector2f(cardW, cardH), cards[i].color);
-
-            sf::Text clbl(font, cards[i].label, 13);
-            clbl.setFillColor(UIPalette::TextSub);
-            sf::FloatRect clb = clbl.getLocalBounds();
-            clbl.setOrigin(sf::Vector2f(clb.position.x + clb.size.x / 2.f, 0));
-            clbl.setPosition(sf::Vector2f(x + cardW / 2.f, cardY + 22.f));
-            window.draw(clbl);
-
-            sf::Text cval(font, cards[i].value, 34);
-            cval.setStyle(sf::Text::Bold);
-            cval.setFillColor(cards[i].color);
-            sf::FloatRect cvb = cval.getLocalBounds();
-            cval.setOrigin(sf::Vector2f(cvb.position.x + cvb.size.x / 2.f, 0));
-            cval.setPosition(sf::Vector2f(x + cardW / 2.f, cardY + 62.f));
-            window.draw(cval);
-
-            if (!cards[i].unit.empty()) {
-                sf::Text cunit(font, cards[i].unit, 15);
-                cunit.setFillColor(sf::Color(200, 210, 230));
-                sf::FloatRect cub = cunit.getLocalBounds();
-                cunit.setOrigin(sf::Vector2f(cub.position.x + cub.size.x / 2.f, 0));
-                cunit.setPosition(sf::Vector2f(x + cardW / 2.f, cardY + 108.f));
-                window.draw(cunit);
-            }
-        }
-
-        // Mission select panel
-        float mY = cardY + cardH + 30.f;
-        drawNeonPanel(window, sf::Vector2f(cx - 440.f, mY), sf::Vector2f(880.f, 240.f), UIPalette::NeonCyan);
-
-        sf::Text mh(font, "SELECT MISSION", 24);
-        mh.setStyle(sf::Text::Bold);
-        mh.setFillColor(UIPalette::NeonCyan2);
-        sf::FloatRect mhb = mh.getLocalBounds();
-        mh.setOrigin(sf::Vector2f(mhb.position.x + mhb.size.x / 2.f, 0));
-        mh.setPosition(sf::Vector2f(cx, mY + 18.f));
-        window.draw(mh);
-
-        struct MissionInfo { std::string from, to, fare; };
-        const MissionInfo missions[5] = {
-            {"Main Gate ->", "CSE Building", "Fare: 50 TK"},
-            {"CSE Building ->", "KUET Library", "Fare: 75 TK"},
-            {"KUET Library ->", "Shaheed Minar", "Fare: 60 TK"},
-            {"Shaheed Minar ->", "Amar Ekushey Hall", "Fare: 80 TK"},
-            {"Amar Ekushey Hall ->", "Main Gate", "Fare: 150 TK"}
-        };
-
-        const float btnW = 160.f, btnH = 52.f, btnGap = 14.f;
-        float bStartX = cx - (btnW * 5 + btnGap * 4) / 2.f;
-
-        for (int i = 0; i < 5; ++i) {
-            float x = bStartX + i * (btnW + btnGap);
-            bool locked = (i >= unlocked);
-            // Gradient of neon colors for unlocked buttons
-            static const sf::Color grad[5] = {
-                sf::Color(0, 184, 204), UIPalette::NeonCyan, UIPalette::NeonGold,
-                UIPalette::NeonPink, UIPalette::NeonPink2
-            };
-
-            // The route under the button belongs to it: clicking there works too
-            const sf::FloatRect area(sf::Vector2f(x, mY + 60.f), sf::Vector2f(btnW, 130.f));
-            spots.add(Mission1 + i, area);
-            const bool hover = spots.contains(area);
-            drawNeonButton(window, area.position, sf::Vector2f(btnW, btnH), "MISSION " + to_string(i + 1), font,
-                           locked ? sf::Color(60, 66, 82) : grad[i], animTimer,
-                           hover && !locked, hover && spots.isPressed(Mission1 + i));
-
-            const sf::Color routeColor = locked ? sf::Color(120, 130, 150) : UIPalette::TextSub;
-            const float mid = x + btnW / 2.f;
-            drawCentered(window, font, missions[i].from, 12, routeColor, mid, mY + 129.f);
-            drawCentered(window, font, missions[i].to, 12, routeColor, mid, mY + 145.f);
-            drawCentered(window, font, missions[i].fare, 12, UIPalette::NeonGold, mid, mY + 163.f);
-            if (locked) drawCentered(window, font, "LOCKED", 11, sf::Color(255, 90, 120), mid, mY + 180.f, true);
-        }
-
-        if (noticeTimer > 0.f)
-            drawCentered(window, font, "Mission " + to_string(lockedChosen) + " is locked. Finish mission "
-                                       + to_string(unlocked) + " first.",
-                         15, sf::Color(255, 120, 160), cx, mY + 214.f);
-        else
-            drawCentered(window, font, "Click a mission to start, or press 1-5", 15, UIPalette::TextSub, cx, mY + 214.f);
-
-        // Garage (upgrade shop) and mission builder
-        const float gBtnY = mY + 260.f;
-        const sf::Vector2f bigButton(420.f, 58.f);
-        button(window, spots, Garage, sf::Vector2f(cx - 440.f, gBtnY), bigButton,
-               "GARAGE / UPGRADES   [ U ]", font, UIPalette::NeonPink, animTimer);
-        drawCentered(window, font, "Buy speed, fuel tank, armor, turbo & paint with your TK", 12,
-                     UIPalette::NeonCyan2, cx - 230.f, gBtnY + 76.f);
-        button(window, spots, CustomRide, sf::Vector2f(cx + 20.f, gBtnY), bigButton,
-               "CUSTOM RIDE   [ C ]", font, UIPalette::NeonCyan, animTimer);
-        drawCentered(window, font, "Practice on your own route (no TK is added)", 12,
-                     UIPalette::NeonCyan2, cx + 230.f, gBtnY + 76.f);
-    }
-
     // ===================== PLAYING SCREEN =====================
 
     ScreenState* PlayingScreen::handleInput(const sf::Event& event) {
@@ -711,19 +414,9 @@ namespace KUET {
         return this;
     }
 
-    void PlayingScreen::render(sf::RenderWindow& /*window*/, const sf::Font& /*font*/) {
-        // In-game map rendering happens in main.cpp via dynamic_cast.
-        // This method exists to satisfy the interface.
-    }
-
     // ===================== CUSTOM MISSION BUILDER =====================
 
     namespace {
-        // Size of the campus map in the builder, and its scale
-        const sf::Vector2f MapSize(1200.f, 850.f);
-        const sf::Vector2f CampusSize(2000.f, 1500.f);
-        const float MapScaleX = MapSize.x / CampusSize.x, MapScaleY = MapSize.y / CampusSize.y;
-
         // The closest point on the middle of a road
         sf::Vector2f snapToRoad(float x, float y) {
             float bestD2 = 1e18f;
@@ -789,9 +482,9 @@ namespace KUET {
         // The crosshair follows the mouse over the map
         const bool mouseEvent = event.is<sf::Event::MouseMoved>() || event.is<sf::Event::MouseButtonPressed>();
         if (clicked == Map || (mouseEvent && spots.hovered() == Map)) {
-            const sf::Vector2f onMap = spots.mousePosition() - mapOrigin;
-            cursorX = onMap.x / MapScaleX;
-            cursorY = onMap.y / MapScaleY;
+            const sf::Vector2f onMap = (spots.mousePosition() - mapArea.position).componentWiseDiv(mapArea.size);
+            cursorX = onMap.x * CampusSize.x;
+            cursorY = onMap.y * CampusSize.y;
         }
 
         switch (clicked) {
@@ -836,205 +529,27 @@ namespace KUET {
         return this;
     }
 
-    void CustomMissionScreen::render(sf::RenderWindow& window, const sf::Font& font) {
-        animTimer += 1.f / 60.f;
-        if (warningTimer > 0.f) warningTimer -= 1.f / 60.f;
-
-        const sf::Vector2f ws = window.getView().getSize();
-        const float cx = std::round(ws.x / 2.f);
-
-        drawBackground(window, 0.f);
-        drawAnimatedNeonBackground(window, animTimer, false);
-        spots.clear();
-        drawBackButton(window, spots, Back, font);
-
-        // Header panel
-        drawNeonPanel(window, sf::Vector2f(cx - 470.f, 15.f), sf::Vector2f(940.f, 70.f), UIPalette::NeonCyan);
-        sf::Text title(font, "CUSTOM MISSION BUILDER", 28);
-        title.setStyle(sf::Text::Bold);
-        title.setFillColor(UIPalette::TextMain);
-        sf::FloatRect tb = title.getLocalBounds();
-        title.setOrigin(sf::Vector2f(tb.position.x + tb.size.x / 2.f, 0));
-        title.setPosition(sf::Vector2f(cx, 28.f));
-        window.draw(title);
-
-        // Campus mini-map
-        mapOrigin = sf::Vector2f(cx - 600.f, 105.f);
-        spots.add(Map, sf::FloatRect(mapOrigin, MapSize));
-        sf::RectangleShape mapBg(MapSize);
-        mapBg.setFillColor(sf::Color(28, 34, 48, 240));
-        mapBg.setOutlineThickness(2.f);
-        mapBg.setOutlineColor(sf::Color(120, 140, 175));
-        mapBg.setPosition(mapOrigin);
-        window.draw(mapBg);
-
-        const float scaleW = MapScaleX, scaleH = MapScaleY;
-        auto toScreen = [&](float wx, float wy) {
-            return mapOrigin + sf::Vector2f(wx * scaleW, wy * scaleH);
-        };
-
-        // Water / lake backdrop
-        sf::RectangleShape water(MapSize);
-        water.setPosition(mapOrigin);
-        water.setFillColor(sf::Color(30, 60, 90, 90));
-        window.draw(water);
-
-        // Buildings (colored rectangles)
-        auto cbd = buildCampusBuildings();
-        for (const auto& b : cbd) {
-            sf::Vector2f p = toScreen(b.x, b.y);
-            sf::Vector2f s(b.width * scaleW, b.height * scaleH);
-            sf::RectangleShape r(s);
-            r.setFillColor(b.color);
-            r.setPosition(p);
-            window.draw(r);
-        }
-
-        // Roads (light gray bands with a center line)
-        auto crd = buildCampusRoads();
-        for (const auto& rd : crd) {
-            sf::Vector2f p = toScreen(rd.x, rd.y);
-            sf::Vector2f s(rd.width * scaleW, rd.height * scaleH);
-            sf::RectangleShape r(s);
-            r.setFillColor(sf::Color(150, 155, 165));
-            r.setOutlineThickness(1.f);
-            r.setOutlineColor(sf::Color(200, 205, 215));
-            r.setPosition(p);
-            window.draw(r);
-        }
-
-        // Crosshair
-        sf::Vector2f ch = toScreen(cursorX, cursorY);
-        sf::CircleShape ring(12.f);
-        ring.setFillColor(sf::Color::Transparent);
-        ring.setOutlineThickness(2.5f);
-        ring.setOutlineColor(sf::Color(80, 240, 255));
-        ring.setOrigin(sf::Vector2f(12.f, 12.f));
-        ring.setPosition(ch);
-        window.draw(ring);
-        sf::CircleShape dot(3.f);
-        dot.setFillColor(sf::Color(80, 240, 255));
-        dot.setOrigin(sf::Vector2f(3.f, 3.f));
-        dot.setPosition(ch);
-        window.draw(dot);
-
-        // Pickup marker
-        if (pickupSet) {
-            sf::Vector2f pp = toScreen(pickupX, pickupY);
-            sf::CircleShape pm(11.f);
-            pm.setFillColor(sf::Color(60, 220, 90, 200));
-            pm.setOutlineThickness(2.f);
-            pm.setOutlineColor(sf::Color::White);
-            pm.setOrigin(sf::Vector2f(11.f, 11.f));
-            pm.setPosition(pp);
-            window.draw(pm);
-            sf::Text pt(font, "PICKUP", 13);
-            pt.setFillColor(sf::Color(60, 220, 90));
-            pt.setOutlineThickness(2.f);
-            pt.setOutlineColor(sf::Color::Black);
-            pt.setPosition(pp + sf::Vector2f(16.f, -6.f));
-            window.draw(pt);
-        }
-
-        // Destination marker
-        if (destSet) {
-            sf::Vector2f dp = toScreen(destX, destY);
-            sf::CircleShape dm(11.f);
-            dm.setFillColor(sf::Color(255, 200, 0, 200));
-            dm.setOutlineThickness(2.f);
-            dm.setOutlineColor(sf::Color::White);
-            dm.setOrigin(sf::Vector2f(11.f, 11.f));
-            dm.setPosition(dp);
-            window.draw(dm);
-            sf::Text dt(font, "DEST", 13);
-            dt.setFillColor(sf::Color(255, 200, 0));
-            dt.setOutlineThickness(2.f);
-            dt.setOutlineColor(sf::Color::Black);
-            dt.setPosition(dp + sf::Vector2f(16.f, -6.f));
-            window.draw(dt);
-        }
-
-        // Right-hand control panel, with controls large enough for a phone
-        const float panelX = cx + 620.f, panelW = 320.f, panelMid = panelX + panelW / 2.f;
-        const float left = panelX + 20.f, inner = panelW - 40.f;
-        drawNeonPanel(window, sf::Vector2f(panelX, 105.f), sf::Vector2f(panelW, 850.f), UIPalette::NeonGold);
-
-        auto line = [&](const string& text, unsigned int size, sf::Color color, float y) {
-            sf::Text t(font, text, size);
-            t.setFillColor(color);
-            t.setPosition(sf::Vector2f(left, y));
-            window.draw(t);
-        };
-        const sf::Color plain(235, 240, 250);
-        line("1.  Pick a PICKUP point", 21, pickupSet ? sf::Color(60, 220, 90) : plain, 130.f);
-        line("2.  Pick a DESTINATION", 21, destSet ? sf::Color(255, 200, 0) : plain, 170.f);
-
-        // What to do next, or what went wrong
-        if (warningTimer > 0.f) line(warning, 18, sf::Color(255, 120, 160), 220.f);
-        else line(!pickupSet ? "Click the map to set the pickup." :
-                  !destSet   ? "Now click the destination." :
-                               "Ready! Click again to move it.", 18, UIPalette::NeonCyan2, 220.f);
-
-        // Fare and time with - and + buttons
-        auto stepper = [&](Button down, Button up, const string& label, const string& value, sf::Color color, float y) {
-            const sf::Color base(44, 58, 92);
-            const sf::Vector2f size(64.f, 64.f);
-            button(window, spots, down, sf::Vector2f(left, y), size, "-", font, base);
-            button(window, spots, up, sf::Vector2f(left + inner - size.x, y), size, "+", font, base);
-            drawCentered(window, font, label, 14, UIPalette::TextSub, panelMid, y + 14.f);
-            drawCentered(window, font, value, 24, color, panelMid, y + 42.f, true);
-        };
-        stepper(FareDown, FareUp, "FARE", std::to_string(fare) + " TK", UIPalette::NeonPink, 274.f);
-        stepper(TimeDown, TimeUp, "TIME LIMIT", std::to_string((int)timeLimit) + " s", UIPalette::NeonCyan2, 360.f);
-
-        const bool ready = pickupSet && destSet;
-        button(window, spots, Start, sf::Vector2f(left, 458.f), sf::Vector2f(inner, 84.f), "START RIDE",
-               font, ready ? UIPalette::NeonPink : ButtonOff, ready ? animTimer : 0.f);
-        button(window, spots, Reset, sf::Vector2f(left, 564.f), sf::Vector2f(inner, 64.f), "RESET POINTS",
-               font, pickupSet ? sf::Color(44, 58, 92) : ButtonOff);
-
-        const sf::Color keyColor(190, 205, 225);
-        const char* keys[][2] = {{"WASD / Arrows", "move"}, {"Space", "set a point"}, {"-  +", "fare"},
-                                 {"[  ]", "time"}, {"Enter", "start"}, {"Backspace", "reset"}};
-        float keyY = 680.f;
-        line("KEYBOARD", 16, UIPalette::NeonGold, keyY);
-        for (const auto& k : keys) {
-            keyY += 30.f;
-            line(k[0], 17, keyColor, keyY);
-            sf::Text action(font, k[1], 17);
-            action.setFillColor(keyColor);
-            action.setPosition(sf::Vector2f(left + 150.f, keyY));
-            window.draw(action);
-        }
-
-        // Footer
-        sf::Text foot(font, "ESC / C  to return to Dashboard", 13);
-        foot.setFillColor(UIPalette::TextSub);
-        sf::FloatRect fb = foot.getLocalBounds();
-        foot.setOrigin(sf::Vector2f(fb.position.x + fb.size.x / 2.f, 0));
-        foot.setPosition(sf::Vector2f(cx, ws.y - 30.f));
-        window.draw(foot);
-    }
-
     // ===================== UPGRADE SCREEN (Garage) =====================
 
-    namespace {
-        // Prices per level, and one price for everything else
-        const int SpeedCosts[3] = {300, 500, 800};
-        const int FuelCosts[3]  = {200, 350, 600};
-        const int ArmorCosts[3] = {250, 400, 650};
-        constexpr int TURBO_COST = 1000;
-        constexpr int PAINT_COST = 150;
-
-        // Price of the next level of upgrade 1-4, or -1 if there is none left to buy
-        int upgradeCost(const UserProfile& u, int option) {
-            switch (option) {
-                case 1: return u.getSpeedUpgrade() < 3 ? SpeedCosts[u.getSpeedUpgrade()] : -1;
-                case 2: return u.getFuelUpgrade() < 3 ? FuelCosts[u.getFuelUpgrade()] : -1;
-                case 3: return u.getArmorUpgrade() < 3 ? ArmorCosts[u.getArmorUpgrade()] : -1;
-                default: return u.getTurboUpgrade() > 0 ? -1 : TURBO_COST;
-            }
+    // Price of the next level of upgrade 1-4, or -1 if there is none left to buy
+    int UpgradeScreen::price(const UserProfile& u, int option) {
+        static const int speed[3] = {300, 500, 800}, fuel[3] = {200, 350, 600}, armor[3] = {250, 400, 650};
+        switch (option) {
+            case 1: return u.getSpeedUpgrade() < 3 ? speed[u.getSpeedUpgrade()] : -1;
+            case 2: return u.getFuelUpgrade() < 3 ? fuel[u.getFuelUpgrade()] : -1;
+            case 3: return u.getArmorUpgrade() < 3 ? armor[u.getArmorUpgrade()] : -1;
+            default: return u.getTurboUpgrade() > 0 ? -1 : 1000;
         }
+    }
+
+    const char* UpgradeScreen::paintName(int index) {
+        static const char* names[5] = {"Classic Yellow", "Crystal Blue", "Racing Red", "Royal Gold", "Night Shadow"};
+        return names[index];
+    }
+
+    const char* UpgradeScreen::upgradeName(int option) {
+        static const char* names[4] = {"Faster gears", "Bigger fuel tank", "Stronger body", "Turbo"};
+        return names[option - 1];
     }
 
     // Buys option 1-4 (upgrades) or 5-9 (paint colours)
@@ -1046,32 +561,30 @@ namespace KUET {
         auto refuse = [&](const std::string& why) {
             SoundManager::play(SFX::Error);
             statusMsg = why;
+            refused = true;
             statusTimer = 3.5f;
         };
         auto buy = [&](int cost, const std::string& what, auto apply) {
-            if (cost < 0) return refuse("MAX LEVEL reached for " + what + "!");
-            if (earnings < cost)
-                return refuse("Not enough balance! Need " + std::to_string(cost) + " TK for " + what + ".");
+            if (cost < 0) return refuse("There is nothing more to buy here.");
+            if (earnings < cost) return refuse("You need " + std::to_string(cost - earnings) + " TK more. Rides earn TK.");
             u.spendEarnings(cost);
             apply();
             AuthManager::saveUpgrades();
             SoundManager::play(SFX::Success);
-            statusMsg = "Purchased: " + what + "!  Balance: " + std::to_string(u.getTotalEarnings()) + " TK";
+            statusMsg = what + ": done! You have " + std::to_string(u.getTotalEarnings()) + " TK left.";
+            refused = false;
             statusTimer = 3.f;
         };
 
-        const int cost = option < FirstPaint ? upgradeCost(u, option) : PAINT_COST;
-        if (option == 1) buy(cost, "Speed Engine", [&]{ u.setSpeedUpgrade(u.getSpeedUpgrade() + 1); });
-        else if (option == 2) buy(cost, "Fuel Tank", [&]{ u.setFuelUpgrade(u.getFuelUpgrade() + 1); });
-        else if (option == 3) buy(cost, "Armor Plating", [&]{ u.setArmorUpgrade(u.getArmorUpgrade() + 1); });
-        else if (option == 4) {
-            if (cost < 0) refuse("Turbo is already unlocked!");
-            else buy(cost, "Permanent Turbo", [&]{ u.setTurboUpgrade(1); });
-        } else {
-            static const std::string names[5] = {"Classic Yellow", "Crystal Blue", "Racing Red", "Royal Gold", "Night Shadow"};
+        const int cost = option < FirstPaint ? price(u, option) : PaintPrice;
+        if (option == 1) buy(cost, upgradeName(1), [&]{ u.setSpeedUpgrade(u.getSpeedUpgrade() + 1); });
+        else if (option == 2) buy(cost, upgradeName(2), [&]{ u.setFuelUpgrade(u.getFuelUpgrade() + 1); });
+        else if (option == 3) buy(cost, upgradeName(3), [&]{ u.setArmorUpgrade(u.getArmorUpgrade() + 1); });
+        else if (option == 4) buy(cost, upgradeName(4), [&]{ u.setTurboUpgrade(1); });
+        else {
             const int idx = option - FirstPaint;
-            if (u.getPaintIndex() == idx) refuse("Your rickshaw is already painted " + names[idx] + ".");
-            else buy(cost, "Paint: " + names[idx], [&]{ u.setPaintIndex(idx); });
+            if (u.getPaintIndex() == idx) refuse("Your rickshaw already wears " + std::string(paintName(idx)) + ".");
+            else buy(cost, paintName(idx), [&]{ u.setPaintIndex(idx); });
         }
     }
 
@@ -1108,155 +621,5 @@ namespace KUET {
             else if (kp->code == sf::Keyboard::Key::Enter && selected > 0) purchase(selected);
         }
         return this;
-    }
-
-    void UpgradeScreen::render(sf::RenderWindow& window, const sf::Font& font) {
-        animTimer += 1.f / 60.f;
-        if (statusTimer > 0.f) statusTimer -= 1.f / 60.f;
-
-        const sf::Vector2f ws = window.getView().getSize();
-        const float cx = std::round(ws.x / 2.f);
-
-        drawBackground(window, 0.f);
-        drawAnimatedNeonBackground(window, animTimer, true);
-        spots.clear();
-        drawBackButton(window, spots, Back, font);
-
-        UserProfile& u = AuthManager::getCurrentUser();
-        int earnings = u.getTotalEarnings();
-
-        // Header
-        drawNeonPanel(window, sf::Vector2f(cx - 460.f, 25.f), sf::Vector2f(920.f, 90.f), UIPalette::NeonGold);
-        sf::Text title(font, "RICKSHAW GARAGE / UPGRADES", 32);
-        title.setStyle(sf::Text::Bold);
-        title.setFillColor(UIPalette::TextMain);
-        sf::FloatRect tb = title.getLocalBounds();
-        title.setOrigin(sf::Vector2f(tb.position.x + tb.size.x / 2.f, 0));
-        title.setPosition(sf::Vector2f(cx, 36.f));
-        window.draw(title);
-
-        sf::Text bal(font, "BALANCE: " + std::to_string(earnings) + " TK", 20);
-        bal.setFillColor(UIPalette::NeonGold);
-        bal.setStyle(sf::Text::Bold);
-        sf::FloatRect bb = bal.getLocalBounds();
-        bal.setOrigin(sf::Vector2f(bb.position.x + bb.size.x / 2.f, 0));
-        bal.setPosition(sf::Vector2f(cx, 80.f));
-        window.draw(bal);
-
-        // Upgrade option cards
-        struct Opt {
-            std::string key, name, desc;
-            int level; sf::Color col, buy; int id;
-        };
-        Opt opts[4] = {
-            {"1", "Speed Engine",   "Higher top speed",        u.getSpeedUpgrade(), UIPalette::NeonPink,  UIPalette::NeonPink, 1},
-            {"2", "Fuel Tank",      "Bigger fuel capacity",    u.getFuelUpgrade(),  UIPalette::NeonCyan2, sf::Color(0, 160, 180), 2},
-            {"3", "Armor Plating",  "Reduces damage taken",    u.getArmorUpgrade(), UIPalette::NeonGold,  sf::Color(200, 112, 64), 3},
-            {"4", "Permanent Turbo","Boost unlocked (1-time)", u.getTurboUpgrade(), UIPalette::NeonPink2, sf::Color(190, 40, 188), 4}
-        };
-
-        // Two cards in a row, so the garage also fits a phone held sideways
-        const float cardW = 450.f, cardH = 124.f, gap = 20.f;
-        const float startY = 136.f;
-        const float paintY = startY + 2 * (cardH + gap);
-        for (int i = 0; i < 4; ++i) {
-            const float x = cx - cardW - gap / 2.f + (i % 2) * (cardW + gap);
-            const float y = startY + (i / 2) * (cardH + gap);
-            bool hover = (selected == opts[i].id);
-            drawNeonCard(window, sf::Vector2f(x, y), sf::Vector2f(cardW, cardH),
-                         hover ? opts[i].col : sf::Color(70, 80, 100));
-
-            sf::Text knum(font, opts[i].key, 22);
-            knum.setStyle(sf::Text::Bold);
-            knum.setFillColor(hover ? opts[i].col : UIPalette::TextSub);
-            knum.setPosition(sf::Vector2f(x + 18.f, y + 18.f));
-            window.draw(knum);
-
-            sf::Text nm(font, opts[i].name, 22);
-            nm.setStyle(sf::Text::Bold);
-            nm.setFillColor(opts[i].col);
-            nm.setPosition(sf::Vector2f(x + 50.f, y + 14.f));
-            window.draw(nm);
-
-            sf::Text dc(font, opts[i].desc, 14);
-            dc.setFillColor(UIPalette::TextSub);
-            dc.setPosition(sf::Vector2f(x + 50.f, y + 45.f));
-            window.draw(dc);
-
-            // Level reached, and the price on a button
-            const int cost = upgradeCost(u, opts[i].id);
-            sf::Text levelTxt(font, opts[i].id == 4 ? (cost < 0 ? "UNLOCKED" : "Not unlocked yet")
-                                                    : "Level " + std::to_string(opts[i].level) + " / 3", 14);
-            levelTxt.setFillColor(cost < 0 ? UIPalette::NeonCyan2 : UIPalette::NeonGold);
-            levelTxt.setPosition(sf::Vector2f(x + 50.f, y + cardH - 34.f));
-            window.draw(levelTxt);
-
-            const sf::Vector2f buyPos(x + cardW - 178.f, y + 32.f), buySize(160.f, 60.f);
-            if (cost >= 0)
-                button(window, spots, opts[i].id, buyPos, buySize, "BUY  " + std::to_string(cost) + " TK", font,
-                       earnings >= cost ? opts[i].buy : ButtonOff);
-            else if (opts[i].id != 4)
-                drawCentered(window, font, "MAX LEVEL", 15, UIPalette::NeonCyan2,
-                             buyPos.x + buySize.x / 2.f, buyPos.y + buySize.y / 2.f, true);
-        }
-
-        // Paint schemes row
-        drawNeonPanel(window, sf::Vector2f(cx - 460.f, paintY),
-                      sf::Vector2f(920.f, 140.f), UIPalette::NeonCyan);
-        sf::Text ph(font, "PAINT COLORS   150 TK each  (keys 5-9)", 18);
-        ph.setStyle(sf::Text::Bold);
-        ph.setFillColor(UIPalette::NeonCyan2);
-        ph.setPosition(sf::Vector2f(cx - 440.f, paintY + 14.f));
-        window.draw(ph);
-
-        sf::Color paintCols[5] = {
-            sf::Color(255, 215, 0),   // classic yellow
-            sf::Color(60, 160, 255),  // crystal blue
-            sf::Color(235, 60, 60),   // racing red
-            sf::Color(233, 150, 104), // royal gold
-            sf::Color(70, 70, 90)     // night shadow
-        };
-        std::string paintNames[5] = {"Yellow", "Blue", "Red", "Gold", "Shadow"};
-        if (selected >= FirstPaint && selected != FirstPaint + u.getPaintIndex())
-            button(window, spots, BuyPaint, sf::Vector2f(cx + 185.f, paintY + 10.f),
-                   sf::Vector2f(255.f, 42.f), "BUY " + paintNames[selected - FirstPaint] + "  150 TK", font,
-                   earnings >= PAINT_COST ? UIPalette::NeonPink : ButtonOff, animTimer);
-        const float pY = paintY + 66.f;
-        const sf::Vector2f chipSize(160.f, 56.f);
-        for (int i = 0; i < 5; ++i) {
-            const float px = cx - 440.f + i * 180.f;
-            bool sel = (u.getPaintIndex() == i);
-            const sf::FloatRect area(sf::Vector2f(px, pY), chipSize);
-            spots.add(FirstPaint + i, area);
-            const bool chosen = selected == FirstPaint + i || spots.contains(area);
-            sf::RectangleShape chip(chipSize);
-            chip.setFillColor(paintCols[i]);
-            chip.setOutlineThickness(sel || chosen ? 3.f : 1.5f);
-            chip.setOutlineColor(chosen ? UIPalette::NeonCyan2 : sel ? sf::Color::White : sf::Color(120, 130, 150));
-            chip.setPosition(sf::Vector2f(px, pY));
-            window.draw(chip);
-
-            const sf::Color ink = i == 4 ? sf::Color::White : sf::Color::Black;
-            drawCentered(window, font, std::to_string(5 + i) + " " + paintNames[i], 15, ink, px + 80.f,
-                         pY + (sel ? 20.f : 28.f), true);
-            if (sel) drawCentered(window, font, "IN USE", 12, ink, px + 80.f, pY + 40.f, true);
-        }
-
-        // Footer / status
-        if (statusTimer > 0.f) {
-            sf::Text st(font, statusMsg, 17);
-            st.setFillColor(UIPalette::NeonCyan2);
-            sf::FloatRect stb = st.getLocalBounds();
-            st.setOrigin(sf::Vector2f(stb.position.x + stb.size.x / 2.f, stb.position.y + stb.size.y / 2.f));
-            st.setPosition(sf::Vector2f(cx, paintY + 162.f));
-            window.draw(st);
-        }
-
-        sf::Text foot(font, "ESC / Backspace to return to Dashboard", 13);
-        foot.setFillColor(UIPalette::TextSub);
-        sf::FloatRect fb = foot.getLocalBounds();
-        foot.setOrigin(sf::Vector2f(fb.position.x + fb.size.x / 2.f, 0));
-        foot.setPosition(sf::Vector2f(cx, ws.y - 30.f));
-        window.draw(foot);
     }
 }

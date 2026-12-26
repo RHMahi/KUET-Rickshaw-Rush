@@ -49,6 +49,7 @@ jobs:
           ls dist
           test -f dist/game.exe
           test -f dist/assets/fonts/LiberationSans-Regular.ttf
+          test -f dist/assets/fonts/RickshawLettering.ttf
           ls dist/*.dll | grep -i sfml-graphics
           ls dist/*.dll | grep -i sodium
 
