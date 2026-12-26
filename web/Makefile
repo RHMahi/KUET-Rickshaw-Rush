@@ -18,7 +18,7 @@ SODIUM_SHA256  := 8e5aeca07a723a27bbecc3beef14b0068d37e7fc0e97f51b3f1c82d2a58005
 DEPS   := deps
 BUILD  := build
 DIST   := dist
-PAGE   := index.html theme.css controller.css controller.js leaderboard.css leaderboard.js \
+PAGE   := index.html theme.css controller.css controller.js leaderboard.css leaderboard.js accounts.js \
           petals.svg fringe.svg share.jpg $(wildcard fonts/*)
 SFML   := $(DEPS)/SFML-$(SFML_VERSION)
 SODIUM := $(DEPS)/sodium
@@ -54,11 +54,16 @@ MAKEFLAGS += --no-builtin-rules
 
 .PHONY: all serve clean
 
-all: $(DIST)/game.js $(PAGE:%=$(DIST)/%) $(DIST)/assets/bg\ music.mp3
+all: $(DIST)/neon-rickshaw.jpg $(DIST)/game.js $(PAGE:%=$(DIST)/%) $(DIST)/assets/bg\ music.mp3
 
 $(DIST)/game.js: $(OBJ) $(wildcard ../assets/fonts/*)
 	@mkdir -p $(DIST)
 	$(CXX) $(LDFLAGS) $(OBJ) $(SODIUM)/lib/libsodium.a -o $@
+
+# The page gives it to the game once it has loaded
+$(DIST)/neon-rickshaw.jpg: ../assets/images/neon-rickshaw.jpg
+	@mkdir -p $(DIST)
+	cp $< $@
 
 $(PAGE:%=$(DIST)/%): $(DIST)/%: %
 	@mkdir -p $(dir $@)
