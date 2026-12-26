@@ -176,3 +176,101 @@ TEST_CASE_FIXTURE(LoginFixture, "typing while the account is being checked chang
     CHECK(screen.getForm() == Form::LogIn);
     CHECK(opensDashboard());
 }
+
+namespace {
+    // Stands in for the account server of the web version
+    struct FakeServer : OnlineAccounts {
+        Answer next = Answer::Ok;
+        Account known;
+        Request got;
+        int asked = 0, waits = 3;
+        void ask(const Request& request) override { got = request; ++asked; waits = 3; }
+        Answer answer(Account& account) override {
+            if (waits-- > 0) return Answer::Waiting;
+            account = known;
+            return next;
+        }
+    };
+    struct OnlineFixture : LoginFixture {
+        FakeServer server;
+        OnlineFixture() { AuthManager::setOnlineAccounts(&server); }
+        ~OnlineFixture() { AuthManager::setOnlineAccounts(nullptr); }
+        void logIn(const std::string& name, const std::string& password) {
+            type(name);
+            press(Key::Tab);
+            type(password);
+            press(Key::Enter);
+        }
+    };
+}
+
+TEST_CASE_FIXTURE(OnlineFixture, "an account made on another device opens with its progress") {
+    server.known = {"driver1", "450 4 210 1 2 0 0 3"};
+    logIn("Driver1", "pw");
+    CHECK(opensDashboard());
+    CHECK(server.asked == 1);
+    CHECK(server.got.progress.empty());
+    const UserProfile& user = AuthManager::getCurrentUser();
+    CHECK(user.getUsername() == "driver1");       // as it was registered
+    CHECK(user.getTotalEarnings() == 450);
+    CHECK(user.getUnlockedMission() == 4);
+    CHECK(user.getFuelUpgrade() == 2);
+    CHECK(user.getPaintIndex() == 3);
+    CHECK(AuthManager::progressOf("driver1", "pw") == "450 4 210 1 2 0 0 3");   // the copy on this device
+}
+
+TEST_CASE_FIXTURE(OnlineFixture, "an account of this device is offered to the server") {
+    REQUIRE(AuthManager::registerUser("driver1", "pw"));
+    server.known = {"driver1", "0 1 0 0 0 0 0 0"};
+    logIn("driver1", "pw");
+    CHECK(opensDashboard());
+    CHECK(server.got.progress == "0 1 0 0 0 0 0 0");
+}
+
+TEST_CASE_FIXTURE(OnlineFixture, "what the server refuses is explained") {
+    server.next = OnlineAccounts::Answer::WrongPassword;
+    logIn("driver1", "pw");
+    CHECK(run() == nullptr);
+    CHECK(screen.getMessage() == "Wrong password. Please try again.");
+    CHECK_FALSE(AuthManager::checkIsLoggedIn());
+
+    server.next = OnlineAccounts::Answer::NoAccount;
+    press(Key::Enter);
+    CHECK(run() == nullptr);
+    CHECK(screen.getMessage() == "There is no account named \"driver1\".");
+    press(Key::Enter);                              // takes the offer
+    CHECK(screen.getForm() == Form::Register);
+
+    server.next = OnlineAccounts::Answer::NameTaken;
+    type("pw");
+    press(Key::Enter);
+    CHECK(run() == nullptr);
+    CHECK(screen.getMessage() == "\"driver1\" is already registered.");
+    CHECK_FALSE(AuthManager::userExists("driver1"));
+}
+
+TEST_CASE_FIXTURE(OnlineFixture, "without a connection, accounts of this device still work") {
+    server.next = OnlineAccounts::Answer::Unreachable;
+    logIn("driver1", "pw");
+    CHECK(run() == nullptr);
+    CHECK(screen.getMessage() == "The account server can't be reached. Check your internet.");
+
+    REQUIRE(AuthManager::registerUser("driver1", "pw"));
+    press(Key::Enter);
+    CHECK(opensDashboard());
+    CHECK(AuthManager::getCurrentUser().getUsername() == "driver1");
+}
+
+TEST_CASE_FIXTURE(OnlineFixture, "registering without a connection keeps the account on this device") {
+    server.next = OnlineAccounts::Answer::Unreachable;
+    press(Key::Right);
+    type("driver1");
+    press(Key::Tab);
+    type("pw");
+    press(Key::Tab);
+    type("pw");
+    press(Key::Enter);
+    CHECK(opensDashboard());
+    CHECK(server.got.registering);
+    CHECK(AuthManager::userExists("driver1"));
+}

@@ -51,8 +51,27 @@ namespace KUET {
         void setPaintIndex(int v);
     };
 
+    // An account server. The web version has one, so that an account works in every
+    // browser; the desktop game has none and keeps accounts in users.txt alone.
+    // "progress" is the numbers of a users.txt line, as text.
+    class OnlineAccounts {
+    public:
+        enum class Answer { Waiting, Ok, WrongPassword, NoAccount, NameTaken, TooManyTries, Unreachable };
+        struct Request {
+            bool registering = false;
+            std::string username, password;
+            std::string progress;       // of the same account on this device; empty without one
+        };
+        struct Account { std::string username, progress; };
+
+        virtual ~OnlineAccounts() = default;
+        virtual void ask(const Request& request) = 0;       // returns at once
+        virtual Answer answer(Account& account) = 0;        // called every frame until it isn't Waiting
+    };
+
     class AuthManager {
     private:
+        static OnlineAccounts* online;
         static UserProfile currentUser;
         static bool isLoggedIn;
         static std::string usersFile;
@@ -71,6 +90,12 @@ namespace KUET {
         static bool userExists(const std::string& username);
         static bool loginUser(const std::string& username, const std::string& password);
         static bool registerUser(const std::string& username, const std::string& password);
+        // Progress of an account on this device; empty when the name or password is wrong
+        static std::string progressOf(const std::string& username, const std::string& password);
+        // Logs in to an account that the server knows, and keeps a copy on this device
+        static bool adoptAccount(const OnlineAccounts::Account& account, const std::string& password);
+        static void setOnlineAccounts(OnlineAccounts* accounts) { online = accounts; }
+        static OnlineAccounts* getOnlineAccounts() { return online; }
         static bool saveProgress(int extraEarnings, int highestMissionCompleted, int currentScore);
         static bool saveUpgrades();
         static void logout();
@@ -124,6 +149,7 @@ namespace KUET {
         bool offerSwitch = false;     // Enter goes to the other form (unknown or taken name)
         std::string message;          // what went wrong; stays until the next edit
         int framesWaited = 0;
+        bool asked = false;           // waiting for the account server
         float doneTimer = 0.0f;
         float animTimer = 0.0f;
         float cursorTimer = 0.0f;
@@ -133,6 +159,9 @@ namespace KUET {
         void switchTo(Form target);
         void fail(const std::string& why, bool canSwitch = false);
         void submit();
+        void askServer();
+        void readServer();
+        void enter();
         void finish();
     };
 

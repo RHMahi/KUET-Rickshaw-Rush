@@ -326,7 +326,8 @@ The sounds are worked out from code in `src/SoundSynth.cpp` at start-up and play
 
 ### The rickshaw art look
 
-- Everything is painted from triangles in code: `src/Painter.cpp` has the brushes, `src/RickshawArt.cpp` the lotus borders, hood fringe, peacocks, sunset and icons, and `src/Ui.cpp` the buttons, fields and text
+- The picture behind the login is `assets/images/neon-rickshaw.jpg`. Its middle has no detail, because the login panel always covers it. Without the file the login shows the painted sunset of the other menus
+- Everything else is painted from triangles in code: `src/Painter.cpp` has the brushes, `src/RickshawArt.cpp` the lotus borders, hood fringe, peacocks, sunset and icons, and `src/Ui.cpp` the buttons, fields and text
 - The colours are the enamel paints of a rickshaw (`Enamel` in `include/RickshawArt.h`)
 - SFML can't join Bangla letters, so `tools/make_lettering.py` shapes each phrase beforehand and stores it as one picture in `assets/fonts/RickshawLettering.ttf`
 
@@ -536,6 +537,7 @@ KUET-Rickshaw-Rush/
 ├── docs/TESTING.md          # Manual gameplay test checklist
 ├── assets/
 │   ├── fonts/               # Map, menu and Bangla lettering fonts + licences (SIL OFL 1.1)
+│   ├── images/              # Neon rickshaw behind the login
 │   ├── bg music.mp3         # Background music
 │   └── lv1.tmx              # Unused
 ├── tools/make_lettering.py  # Makes the Bangla lettering font (needed only to change it)

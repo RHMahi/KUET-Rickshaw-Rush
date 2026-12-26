@@ -30,6 +30,9 @@ namespace KUET {
         // Sunset over the campus pond. Peacocks stand on both sides when the
         // screen's content leaves them room.
         void backdrop(sf::RenderTarget& target, float time, float contentWidth);
+        // The neon rickshaw in the rain, behind the login. The middle of the picture has
+        // no detail, so it goes behind "plate". Falls back to backdrop() without its file.
+        void neonRickshaw(sf::RenderTarget& target, float time, const sf::FloatRect& plate);
         // The scalloped edge of a rickshaw hood, hanging from the top of the screen
         void valance(sf::RenderTarget& target, float time);
         // A painted tin plate with a border of lotus petals
