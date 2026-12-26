@@ -179,6 +179,19 @@ namespace SoundSynth {
         return track.finish(0.8);
     }
 
+    Samples rainLoop() {
+        Track track(4.0, true);
+        Random random(2024);
+        track.noise(5200.0, 0.5, random, [](double p) { return 0.55 + 0.08 * std::sin(Tau * p); });
+        track.noise(900.0, 0.6, random, [](double p) { return 0.30 + 0.05 * std::sin(Tau * (p + 0.4)); });
+        // Single drops on the hood
+        for (int i = 0; i < 90; ++i) {
+            const double at = random.between(0.0, track.length()), gain = random.between(0.1, 0.45);
+            track.tick(at, random.between(1400, 3800), 4.0, gain, random.between(150, 260), random);
+        }
+        return track.finish(0.7);
+    }
+
     Samples click() {
         Track track(0.09, false);
         Random random(11);
@@ -259,6 +272,32 @@ namespace SoundSynth {
         for (int i = 0; i < 3; ++i) chime(track, 0.39, notes[i] / (i == 2 ? 2.0 : 1.0), 0.32, 3.2);
         ringBell(track, 0.62, 0.16);
         ringBell(track, 0.98, 0.20);
+        return track.finish(0.75);
+    }
+
+    Samples thunder() {
+        constexpr double Length = 3.4;
+        Track track(Length, false);
+        Random random(31415);
+        BandPass low(70, 0.7), rumble(170, 0.6), crack(1400, 0.6);
+        for (std::size_t i = 0; i < (std::size_t)(Length * Rate); ++i) {
+            const double t = i / Rate, rise = std::min(1.0, t / 0.03);
+            // The roll comes back a few times, weaker each time
+            const double roll = std::exp(-1.3 * t) * (1.0 + 0.6 * std::sin(Tau * 1.7 * t) * std::sin(Tau * 0.6 * t + 1.0));
+            const double white = random.next();
+            track.add(i, rise * (roll * (3.4 * low(white) + 1.7 * rumble(white)) + 0.8 * std::exp(-9.0 * t) * crack(white)));
+        }
+        return track.finish(0.9);
+    }
+
+    Samples shutter() {
+        Track track(0.32, false);
+        Random random(808);
+        track.tick(0.0, 3400, 1.2, 1.0, 260, random);
+        track.tone(0.0, 1250.0, 0.35, 150, 0.001);
+        for (int i = 0; i < 7; ++i) track.tick(0.045 + i * 0.011, 2200 + 120 * i, 4.0, 0.16, 300, random);
+        track.tick(0.135, 2500, 1.2, 0.85, 220, random);
+        track.tone(0.135, 900.0, 0.30, 130, 0.001);
         return track.finish(0.75);
     }
 }

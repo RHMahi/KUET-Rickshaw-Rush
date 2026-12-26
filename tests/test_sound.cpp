@@ -28,7 +28,7 @@ namespace {
 }
 
 TEST_CASE("the loops run on without a click or a gap at the seam") {
-    for (const Samples& loop : {SoundSynth::rideLoop(), SoundSynth::windLoop()}) {
+    for (const Samples& loop : {SoundSynth::rideLoop(), SoundSynth::windLoop(), SoundSynth::rainLoop()}) {
         REQUIRE(loop.size() > SoundSynth::SampleRate);
         CHECK(std::abs(loop.front() - loop.back()) < biggestStep(loop));
 
@@ -49,7 +49,8 @@ TEST_CASE("the loops run on without a click or a gap at the seam") {
 
 TEST_CASE("effects start and end in silence and never clip") {
     for (const Samples& s : {SoundSynth::click(), SoundSynth::success(), SoundSynth::error(), SoundSynth::bell(),
-                             SoundSynth::bump(), SoundSynth::turbo(), SoundSynth::fanfare()}) {
+                             SoundSynth::bump(), SoundSynth::turbo(), SoundSynth::fanfare(),
+                             SoundSynth::thunder(), SoundSynth::shutter()}) {
         REQUIRE(s.size() > 1000);
         CHECK(std::abs((int)s.front()) < 400);
         CHECK(std::abs((int)s.back()) < 100);

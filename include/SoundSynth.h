@@ -15,6 +15,7 @@ namespace KUET {
         // Loops: the last sample runs on into the first
         Samples rideLoop();     // chain, tyres and a creaking frame at cruising speed
         Samples windLoop();
+        Samples rainLoop();     // steady rain on the hood and the road
 
         // One-shot effects: they start and end in silence
         Samples click();        // wooden tap
@@ -24,6 +25,8 @@ namespace KUET {
         Samples bump();         // wheel in a pothole: thud and rattle
         Samples turbo();        // rising rush of air over a chain spinning up
         Samples fanfare();      // rising notes, a chord and the bell
+        Samples thunder();      // a crack, then a long roll
+        Samples shutter();      // a camera: two clicks and the whirr between them
     }
 }
 

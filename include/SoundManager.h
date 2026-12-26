@@ -16,6 +16,8 @@ namespace KUET {
         Damage,       // collision / pothole hit
         Turbo,        // boost activation
         Complete,     // mission completed
+        Thunder,
+        Camera,
         Count
     };
 
@@ -35,8 +37,12 @@ namespace KUET {
         static std::unique_ptr<sf::Sound> windSound;
         static bool windPlaying;
 
+        static std::unique_ptr<sf::SoundBuffer> rainBuf;
+        static std::unique_ptr<sf::Sound> rainSound;
+
         static float engineVolume();
         static float windVolume();
+        static float rainVolume();
         static float musicVolume();
 
         // Background music (streamed from a file, e.g. mp3)
@@ -53,6 +59,7 @@ namespace KUET {
         static void setEngine(float speedFrac, bool boosting);
         static void startWind();
         static void stopWind();
+        static void setRain(bool falling);
 
         // Background music
         static bool startMusic(const std::string& path);
