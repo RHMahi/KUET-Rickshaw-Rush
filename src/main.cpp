@@ -571,7 +571,8 @@ while (const optional<sf::Event> ev = window.pollEvent()) {
                 else nextMission();
             }
         } else {
-            if (key(Key::P) || key(Key::Escape) || clicked(PanelButton::Resume)) setPaused(!paused);
+            if (key(Key::P) || key(Key::Escape) || clicked(PanelButton::Pause) || clicked(PanelButton::Resume))
+                setPaused(!paused);
             else if (key(Key::H) || clicked(PanelButton::Help) || clicked(PanelButton::CloseHelp))
                 setHelpOpen(!helpOpen);
             // Only while paused, so they can't be pressed by accident
@@ -1439,6 +1440,13 @@ else {
             currentState->render(window, font);
         }
 
+        // === PAUSE BUTTON, next to the status panel ===
+        if (isPlaying && !paused && !helpOpen && !isGameOver && !waitingForNextMission) {
+            window.setView(window.getDefaultView());
+            Ui::button(window, playingScreen->panelButtons(), static_cast<int>(PanelButton::Pause),
+                       sf::Vector2f(455.f, 14.f), sf::Vector2f(150.f, 46.f), "PAUSE   [ P ]", font, plainButton);
+        }
+
         // === PAUSE MENU OVERLAY ===
         if (paused && !helpOpen && isPlaying && !isGameOver && !waitingForNextMission) {
             window.setView(window.getDefaultView());
@@ -1472,7 +1480,7 @@ else {
             panelButton(PanelButton::Help, "CONTROLS / HELP   [ H ]", 0.f, 27.f, 440.f, plainButton);
             panelButton(PanelButton::Quit, "QUIT GAME   [ Q ]", 0.f, 83.f, 440.f, sf::Color(120, 34, 56));
 
-            sf::Text pFoot(font, "Press P or ESC anytime during a mission to pause and open this menu.", 13);
+            sf::Text pFoot(font, "Press P or ESC, or click PAUSE, anytime during a mission to open this menu.", 13);
             pFoot.setFillColor(sf::Color(150, 165, 185));
             sf::FloatRect pfb = pFoot.getLocalBounds();
             pFoot.setOrigin(sf::Vector2f(pfb.position.x + pfb.size.x/2.f, pfb.position.y + pfb.size.y/2.f));
@@ -1507,7 +1515,7 @@ else {
                 {"WASD / Arrow Keys", "Move the rickshaw"},
                 {"SHIFT", "Boost (faster, more fuel)"},
                 {"SPACE", "Pick up the passenger (drop off is automatic)"},
-                {"P / ESC", "Pause menu  (Resume / Back / Quit)"},
+                {"P / ESC", "Pause menu, or click PAUSE  (Resume / Back / Quit)"},
                 {"B", "Back to Dashboard (from pause)"},
                 {"H", "Show / hide this help"},
                 {"R", "Repair rickshaw (fuel + hull)"},

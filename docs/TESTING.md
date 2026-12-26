@@ -30,12 +30,12 @@ Use a **copy** of the game folder (or `make dist`) so your real `users.txt` isn'
 
 - [ ] On the login screen hold arrow keys and Space, then sign in and start mission 1: the rickshaw is at the main gate and Rahim is still waiting
 - [ ] Pressing `U` on the dashboard opens the garage and doesn't change the time of day
-- [ ] Mouse only: start mission 1, pause (`P`), then click through every button of the pause and help panels, the garage and the mission builder, and back to the dashboard with BACK. The pointer turns into a hand over buttons and the button lights up
+- [ ] Mouse only: start mission 1, pause (the PAUSE button), then click through every button of the pause and help panels, the garage and the mission builder, and back to the dashboard with BACK. The pointer turns into a hand over buttons and the button lights up
 - [ ] Keyboard only: the same with the keys in the README, number pad included
 - [ ] A locked mission, clicked or by key, says which mission to finish first and doesn't start
 - [ ] Set the desktop to 1366 x 768 or use a small laptop: every button of every menu is on screen
-- [ ] No engine sound on menus, the pause menu or result panels
-- [ ] In a mission, drive, stop, then drive again: the engine sound comes back every time
+- [ ] No riding sound on menus, the pause menu or result panels
+- [ ] In a mission, drive, stop, then drive again: the riding sound comes back every time
 
 ## Driving
 
