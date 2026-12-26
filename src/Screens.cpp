@@ -417,7 +417,7 @@ namespace KUET {
                                                                      : "-" + std::to_string(at * 20) + "%";
         };
         static const char* subjects[3] = {"Top speed", "Fuel tank", "Damage taken"};
-        std::string line = "2.5x speed on every ride";
+        std::string line = "2.5x speed, not in special rides";
         if (option < 4) {
             line = std::string(subjects[option - 1]) + ": ";
             if (level > 0 || option == 2) line += "now " + value(level) + (cost < 0 ? "" : ", ");
