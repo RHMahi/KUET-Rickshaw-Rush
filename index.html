@@ -31,7 +31,7 @@
   @media (orientation: landscape) { #controls.on ~ #note { left: calc(clamp(190px, 30vw, 300px) + 18px); right: calc(clamp(190px, 30vw, 300px) + 18px); font-size: 11.5px; line-height: 13px; } }
   @media (orientation: portrait) { #controls.on ~ #note { right: 160px; font-size: 12.5px; line-height: 14px; padding-top: 7px; text-align: left; } }
 
-  /* Before the game: a sunset like the game's own, with a rickshaw wheel rolling while it loads */
+  /* Before the game: the login's neon rickshaw, out of focus, with a wheel rolling while it loads */
   #panel {
     box-sizing: border-box;
     width: 100%;
@@ -42,11 +42,16 @@
     padding: 56px 14px 14px;
     overflow: auto;
     text-align: center;
-    background:
-      url(fringe.svg) top center / 184px 46px repeat-x,
-      repeating-conic-gradient(from -96.67deg at 50% 74%, rgb(255 200 44 / .2) 0 6.67deg, transparent 0 13.33deg),
-      radial-gradient(circle at 50% 74%, #ffc82c 0 9vmin, #ff9628 13vmin, rgb(238 104 44 / .5) 13.4vmin, transparent 45vmin),
-      linear-gradient(#102054, #741c62 45%, #ee682c 74%, #b4483e 74%, #093a54);
+    isolation: isolate;
+  }
+  #panel::after { content: ""; position: fixed; inset: 0 0 auto; height: 46px; background: url(fringe.svg) top center / 184px 46px; }
+  #panel::before {
+    content: "";
+    position: fixed;
+    inset: -20px;
+    z-index: -1;
+    background: url(neon-rickshaw.jpg) center / cover;
+    filter: blur(7px) brightness(.62);
   }
   .lettering.logo { width: min(24rem, 84vw); height: auto; }
   h1 { margin: .1rem 0 1.1rem; font: 400 clamp(1.35rem, 5vw, 1.75rem)/1.2 var(--title); text-shadow: 2px 3px 0 var(--night); }
@@ -90,7 +95,8 @@
 </main>
 <script src="controller.js"></script>
 <script src="leaderboard.js"></script>
-<p id="note" hidden>Your account stays in this browser. The leaderboard shows your username and times.</p>
+<script src="accounts.js"></script>
+<p id="note" hidden>Your account works on every device. The leaderboard shows your username and times.</p>
 <script>
   const canvas = document.getElementById('canvas');
   const panel = document.getElementById('panel');
@@ -142,6 +148,9 @@
   }
 
   let startView = null;
+
+  // The picture behind the login. Without it the game paints a sunset instead.
+  const picture = fetch('neon-rickshaw.jpg').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
   let hasKeyboard = !touchOnly;
 
   // Missions shown small on a phone get larger panels, so they stay readable
@@ -180,6 +189,7 @@
 
   // Accounts live in the game's users.txt. A web page can't keep files, so a
   // copy is stored in this browser and put back the next time the game opens.
+  // accounts.js keeps them on the server as well.
   const SAVE_KEY = 'kuet-rickshaw-rush/users.txt';
   const USERS_FILE = '/game/users.txt';
   let savedUsers = null;
@@ -215,6 +225,7 @@
 
   var Module = {
     canvas,
+    Accounts,
     noInitialRun: true,
     placeCanvas,
     hudZoom,
@@ -230,10 +241,15 @@
       fitGame();
     },
     printErr: (text) => console.warn(text),
-    onRuntimeInitialized() {
+    async onRuntimeInitialized() {
+      const file = await Promise.race([picture, new Promise((resolve) => { setTimeout(resolve, 5000, null); })]);
+      if (file) {
+        FS.mkdirTree('/game/assets/images');
+        FS.writeFile('/game/assets/images/neon-rickshaw.jpg', new Uint8Array(file));
+      }
       FS.chdir('/game');
       restoreUsers(readStorage());
-      setInterval(() => { storeUsers(); downloadScreenshots(); }, 500);
+      setInterval(() => { storeUsers(); Accounts.check(); downloadScreenshots(); }, 500);
       addEventListener('pagehide', storeUsers);
       // Another tab saved: pick up its accounts instead of overwriting them
       addEventListener('storage', (e) => { if (e.key === SAVE_KEY) restoreUsers(e.newValue); });
@@ -254,7 +270,7 @@
     onExit() {
       storeUsers();
       Module.gameAudio?.shutdown();
-      showPanel('You closed the game. Your progress is saved in this browser.', 'Play again', () => location.reload());
+      showPanel('You closed the game. Your progress is saved.', 'Play again', () => location.reload());
     },
     onAbort() {
       Module.gameAudio?.shutdown();

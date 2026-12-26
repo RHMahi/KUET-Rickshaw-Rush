@@ -227,6 +227,20 @@ const Leaderboard = (() => {
   }
 
   return {
+    username,
+    say,
+    // The times travel with the account, so that every device shows the same ones
+    timesOf(name) {
+      const entry = entryOf(name);
+      return entry && { token: entry.token, times: entry.times };
+    },
+    adopt(name, board) {
+      if (!board) return;
+      const old = entryOf(name);
+      const times = board.times.map((time, i) => Math.min(time ?? Infinity, old?.times[i] ?? Infinity)).map((time) => (time === Infinity ? null : time));
+      saved[name] = old?.token === board.token ? { ...old, times } : { token: board.token, times, sent: null, sentAt: 0, you: null };
+      store();
+    },
     onGameLog(line) {
       const [, mission, time] = /^\[COMPLETE\] Mission ([1-5]) .*\| Time: ([\d.]+)s$/.exec(line) ?? [];
       if (mission) onFinished(Number(mission), Number(time));
