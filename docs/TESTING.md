@@ -1,6 +1,6 @@
 # Manual test checklist
 
-Run `make test` first; it must pass. Then play through this list before a release or after any gameplay change. It takes about 15 minutes and covers what the unit tests can't: feel, visuals, audio and screen flow.
+Run `make test` first; it must pass. Then play through this list before a release or after any gameplay change. It takes about 25 minutes and covers what the unit tests can't: feel, visuals, audio and screen flow.
 
 Use a **copy** of the game folder (or `make dist`) so your real `users.txt` isn't touched. Tick each line.
 
@@ -61,9 +61,24 @@ For each mission, pass once and fail once on purpose.
 - [ ] Mission 3: arrives with fuel >= 50% passes; with an upgraded tank the HUD never shows over 100%
 - [ ] Mission 4: boosting (`Left Shift` + a drive key) fails "No Boost"; Shift alone while standing still doesn't; `T` turbo works
 - [ ] Mission 5: all conditions; on success the "Passenger dropped" panel appears
-- [ ] After mission 5: `Esc` or Dashboard on that panel returns to the dashboard
-- [ ] After mission 5 (again): press Enter: final panel shows "All 5 rides done!" and only a Dashboard button; pressing `R` does nothing (no crash); `Esc` returns to the dashboard
+- [ ] After mission 5: the panel says "All 5 rides done!"; `Esc` or Dashboard returns to the dashboard
+- [ ] After mission 5 (again): `Enter` or Special rides opens the special rides page; the first time, the padlocks fall off one by one
 - [ ] Running out of fuel: "Chacha, tel shesh!"; `R` refills fuel and body
+
+## Special rides
+
+- [ ] With fewer than 5 missions done, the special rides show chains and padlocks, and clicking one or pressing `1`-`6` doesn't start it
+- [ ] An account from an earlier version with all 5 done has them open straight away
+- [ ] Each ride shows its card first; `Enter` starts it, `Esc` goes back to the six rides
+- [ ] 1 Exam: Tuhin remembers the admit card after the pickup; the hall gate closes with the clock; too late says "The exam gate is shut!"
+- [ ] 2 Tea: the glass tilts when you turn or brake and spills when you do it hard; the fare follows the tea that is left
+- [ ] 3 Rain: rain with sound, lightning and thunder; the rickshaw slides; bubbling puddles are potholes; the third one ends the ride
+- [ ] 4 Mama vs Mama: nobody moves before "Go!"; the score follows who gets there first; losing 3 says so
+- [ ] 5 Night: the headlight shows the potholes; the street lamps go off after the first hall
+- [ ] 6 VIP: a flash and a shutter at each stop; a pothole or a wall ends the tour at once
+- [ ] Stars and TK are kept after a restart; the best score and the story missions don't change; fewer stars than before don't replace the old ones
+- [ ] After a special ride, a story mission has its normal weather, time of day, potholes and turbo
+- [ ] `R` tries again, `Enter` returns to the six rides, `Esc` to the dashboard; pause and help work, and rain stops with them
 
 ## Garage
 

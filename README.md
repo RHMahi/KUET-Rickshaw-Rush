@@ -62,6 +62,9 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 | **Mission 1: Campus Map** | ![Gameplay](screenshots/04_gameplay_map.png) |
 | **On the road** | ![Driving](screenshots/05_gameplay_driving.png) |
 | **Custom ride** | ![Custom ride](screenshots/06_custom_ride.png) |
+| **Special rides** | ![Special rides](screenshots/07_special_rides.png) |
+| **Special ride: Rainy Day** | ![Rainy Day](screenshots/08_rainy_day.png) |
+| **Special ride: Night at the Halls** | ![Night at the Halls](screenshots/09_night_at_the_halls.png) |
 
 > Press **F12** in-game to save your own screenshots as PNGs in the game folder.
 
@@ -73,6 +76,7 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 - 45 buildings in 8 colour-coded categories (academic, halls, female halls, gates, utility, service, mosque, monuments)
 - Cycle rickshaw drawn in 3D from code: steering front wheel, rolling spokes, folding hood, a driver who pedals and a passenger who rides along
 - Realistic driving: it builds up speed, brakes for corners, turns in a curve, leans, slides at turbo speed and rolls to a stop
+- 6 special rides that open after the fifth mission, each with its own rules and up to 3 stars: a closing exam gate, a glass of tea that spills, a rainstorm, a race against another driver, a night of load shedding and a convocation tour
 - 5 story missions with time limits and extra conditions, plus a custom mission builder with a mini-map picker
 - Collisions with buildings and road hazards (potholes, speed breakers); gates, the library and monuments are drivable
 - Garage upgrades saved per account: speed, fuel tank, armor, permanent turbo, 5 paint colours
@@ -248,7 +252,24 @@ Implemented in `include/Missions.h` (base class `PassengerMission`, which implem
 | 4 | Liton (Hall Student) | Shaheed Minar -> Amar Ekushey Hall | 80 TK | 40 s | No Boost |
 | 5 | Gate er Guard | Amar Ekushey Hall -> KUET Main Gate | 150 TK | 70 s | No Damage, Fuel >= 40%, No Boost |
 
-After mission 5, click Dashboard or press Esc on the result panel to go back to the dashboard, or press Enter to see the "All 5 rides done!" panel first.
+After mission 5 the result panel says "All 5 rides done!"; click **Special rides** or press **Enter** to open them, or go back to the dashboard.
+
+### The 6 special rides (Special rides or `S` on the dashboard)
+
+They open together when all five story missions are done, and can be played in any order. A card before each ride explains its rules. The rules are in `src/SpecialMissions.cpp`, the weather, night and road scenery in `src/Scenery.cpp`.
+
+| # | Ride | What it is about | Fare up to | Time | 3 stars |
+|---|---|---|---|---|---|
+| 1 | 5 Minutes to the Exam (পরীক্ষার ৫ মিনিট) | Tuhin overslept and forgot the admit card; the exam hall gate closes with the clock | 150 TK | 34 s | Arrive while the gate is a third open |
+| 2 | While the Tea Is Hot (গরম চা) | A full glass of tea spills on hard starts, turns, brakes and bumps; what is left sets the tip | 160 TK | 45 s | Bring 85% of the tea |
+| 3 | Rainy Day (বৃষ্টির দিন) | Slippery roads and puddles; the ones that bubble hide a pothole, and the third pothole ends the ride | 200 TK | 45 s | Don't hit a pothole |
+| 4 | Mama vs Mama (মামা বনাম মামা) | Kuddus Mama races you to every passenger; the first to 3 wins | 240 TK | 150 s | Win 3 to 0 |
+| 5 | Night at the Halls (রাতের হল) | Three students, three halls, and the electricity goes off; potholes only show in the headlight | 210 TK | 50 s | No bumps, with time to spare |
+| 6 | Convocation VIP (কনভোকেশন) | Take the chief guest to three sights for photos; one pothole or knock ends the tour | 300 TK | 75 s | A third of the time left |
+
+- The fare is added to your balance and the best stars of each ride are saved. The story score, the high score and the unlocked missions don't change
+- Speed breakers are harmless when you cross them slowly
+- Garage upgrades count, but the turbo stays off and the time of day belongs to the ride
 
 ### Custom Mission Builder (Custom ride or `C` on the dashboard)
 
@@ -281,14 +302,16 @@ The login screen has two tabs, **Log in** and **Register**. Click a tab, or swit
 One account per line, separated by spaces:
 
 ```
-username passwordHash earnings unlockedMission highScore speed fuel armor turbo paint
+username passwordHash earnings unlockedMission highScore speed fuel armor turbo paint specialStars
 ```
+
+`specialStars` holds the stars of all six special rides in one number (2 bits per ride). Lines without it, from earlier versions, load with no stars.
 
 - **Passwords are never stored.** `passwordHash` is a libsodium `crypto_pwhash_str` string: Argon2id with a unique random salt for every password (libsodium's interactive profile: 2 passes, 64 MiB). Passwords are not printed or logged.
 - **Older accounts keep working.** Earlier versions of the game stored passwords in a reversible encoding. Those accounts can still log in, and on their next successful login the password is converted to an Argon2id hash automatically.
 - **The upgrade is one-way.** Once an account has been converted, builds of the game from before this change can't read converted accounts (they crash at login or when saving). Keep a copy of `users.txt` before upgrading if you might go back to an old build.
 - **Saving is atomic.** The game writes `users.txt.tmp`, flushes it to disk, keeps the previous file as `users.txt.bak`, and then swaps the new file in. A crash or failed write can't leave `users.txt` empty, and if the file can't be read the game skips the save instead of overwriting it.
-- Progress is saved when you complete a story mission and after every garage purchase.
+- Progress is saved when you complete a story mission or a special ride, and after every garage purchase.
 - `users.txt`, `users.txt.tmp` and `users.txt.bak` contain private data and are git-ignored. Never commit them.
 
 ### Screen flow
@@ -296,7 +319,8 @@ username passwordHash earnings unlockedMission highScore speed fuel armor turbo 
 | Screen | Purpose |
 |---|---|
 | `LoginScreen` | Log in and Register tabs |
-| `DashboardScreen` | Balance, unlocked missions and high score; the missions as stops on a road (click or `1-5`), Garage (`U`/`G`) and Custom ride (`C`) |
+| `DashboardScreen` | Balance, unlocked missions and high score; the missions as stops on a road (click or `1-5`), Special rides (`S`), Garage (`U`/`G`) and Custom ride (`C`) |
+| `SpecialScreen` | The six special rides with their stars (click or `1-6`), locked until all five missions are done |
 | `UpgradeScreen` | Garage: price buttons or keys `1-4` for upgrades, colours or keys `5-9` for paint, Back (`Esc`/`Backspace`) |
 | `CustomMissionScreen` | The mission builder described above |
 | `PlayingScreen` | Marks that a mission is running; the game world is drawn in `src/main.cpp`, the HUD and panels in `src/Hud.cpp` |
@@ -308,7 +332,8 @@ username passwordHash earnings unlockedMission highScore speed fuel armor turbo 
 The sounds are worked out from code in `src/SoundSynth.cpp` at start-up and played by `src/SoundManager.cpp`.
 
 - The moving rickshaw is a loop of chain links, tyres on asphalt and a creaking wooden body. It gets faster and louder with the real speed, and quicker still when boosting. Wind joins in above half speed
-- One-shot effects: click, success, error, pickup (the rickshaw bell), damage (a thud and a rattle), turbo, mission complete
+- One-shot effects: click, success, error, pickup (the rickshaw bell), damage (a thud and a rattle), turbo, mission complete, thunder and a camera shutter
+- Rain is a loop that plays only in the Rainy Day ride
 - Background music streams from `assets/bg music.mp3` (the game runs silently if it is missing)
 - Riding and wind sounds stop when paused, on game over, on overlays and in menus
 
@@ -320,6 +345,7 @@ The sounds are worked out from code in `src/SoundSynth.cpp` at start-up and play
 - **Passenger:** until pickup, a yellow arrow at the screen edge shows the way and the distance to a passenger who is off screen
 - **Drop point:** a bouncing marker with "Drop here" when on screen; otherwise a yellow arrow at the screen edge with the place and the distance
 - **Pause button:** next to the top-left panel while you drive
+- **Special rides:** the second bar shows what the ride is about (gate, tea, dry notes, score, students home, photos), passengers talk in speech bubbles, and the tea glass tilts with your driving
 - **Panels:** pause menu (`P`/`Esc` or the Pause button), help (`H`), ride done and ride failed; their buttons can be clicked
 - The HUD and panels grow with the window (`src/Hud.cpp`)
 - **F12** saves `kuet_rickshaw_shot_NN.png` in the game folder, using the next free number
@@ -382,7 +408,7 @@ The game looks for `assets/` in the folder it is started from, so start it from 
 ## Usage
 
 1. **Launch** the game and log in, or open the **Register** tab to create an account.
-2. On the **Dashboard**, click an unlocked story mission (or press `1`-`5`), **Garage** (`U`/`G`) or **Custom ride** (`C`).
+2. On the **Dashboard**, click an unlocked story mission (or press `1`-`5`), **Special rides** (`S`), **Garage** (`U`/`G`) or **Custom ride** (`C`).
 3. Follow the yellow arrow to the passenger's beacon and press **Space** to pick them up.
 4. Follow the arrow to the drop point before time runs out, while meeting the mission's conditions.
 5. Complete missions to earn TK and unlock the next one, then spend TK in the Garage.
@@ -417,10 +443,19 @@ Username and password need the keyboard; everything else can be clicked.
 | Key | Action |
 |---|---|
 | `1` - `5` (also on the number pad) | Start an unlocked story mission |
+| `S` | Open the special rides |
 | `U` / `G` | Open the Garage |
 | `C` | Open the Custom Mission Builder |
 
 To switch accounts, click **Log out** at the top.
+
+### Special rides
+
+| Key | Action |
+|---|---|
+| `1` - `6` (also on the number pad) | Open a ride's card |
+| `Enter` | Start the ride from its card |
+| `Esc` | Back |
 
 ### Garage
 
@@ -455,7 +490,7 @@ With the mouse, click the price of an upgrade. For paint, click a colour to see 
 | `Space` | Pick up the passenger |
 | `T` | Turbo (missions 4-5 and custom rides) |
 | `R` | Mechanic when out of fuel (full fuel and body); try again after a failed ride |
-| `U` | Cycle time of day (morning / afternoon tint / night tint) |
+| `U` | Cycle time of day (morning / afternoon tint / night tint); not in special rides |
 | `P` / `Esc`, or click **Pause** | Pause / resume |
 | `H` | Show / hide help |
 | `B` | Back to the Dashboard (while paused; resets the run) |
@@ -480,6 +515,7 @@ Runs the unit tests in `tests/` (doctest). They need no window or GPU and cover:
 - Username rules, including the old "spaces in usernames" account-overwrite problem
 - Atomic saving: backups, failed writes, unreadable or deleted `users.txt`
 - Mission rules: timer, drop radius, No Damage / Fuel / No Boost, the mission table, custom rides
+- Special rides: a test driver plays all six on the real map, carefully and recklessly; stars, fares, ways to fail, saving and unlocking
 - Vehicle stats: fuel tank, damage, armor, repair, turbo
 - Map data: buildings, passable buildings, roads, reachable drop points
 - Sounds: loops without a seam, effects that start and end in silence and never clip
@@ -507,6 +543,10 @@ KUET-Rickshaw-Rush/
 │   ├── main.cpp             # Game loop, world drawing, collisions, screenshots
 │   ├── Auth.cpp             # Accounts, and what the menu screens do
 │   ├── Screens.cpp          # How the menu screens look
+│   ├── SpecialScreen.cpp    # The page with the six special rides
+│   ├── SpecialMissions.cpp  # Rules of the special rides
+│   ├── Autopilot.cpp        # Drives Kuddus Mama's rickshaw
+│   ├── Scenery.cpp          # Rain, night, puddles, exam gate, tea stall, photo stops
 │   ├── Hud.cpp              # Ride panel, arrow, pause, help and result panels
 │   ├── Ui.cpp               # Buttons, fields, text, mouse clicks, fitting menus to the window
 │   ├── RickshawArt.cpp      # Painted plates, lotus, peacocks, sunset, icons
@@ -528,6 +568,7 @@ KUET-Rickshaw-Rush/
 │   ├── Campus.h             # Campus geometry
 │   ├── Missions.h           # PassengerMission, Mission1-5, CustomMission
 │   ├── MissionFlow.h        # Mission index guard
+│   ├── SpecialMissions.h, Scenery.h, Autopilot.h   # Special rides
 │   ├── Rickshaw.h, RickshawModel.h, Passenger.h, Environment.h, Minimap.h
 │   ├── GameObject.h / Vehicle.h / Interfaces.h   # Base classes
 │   ├── CustomExceptions.h   # Fuel/time checks
