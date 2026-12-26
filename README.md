@@ -1,5 +1,9 @@
 # KUET Rickshaw Rush
 
+<h2 align="center">🛺 <a href="https://kuet-rickshaw-rush.vercel.app">Play it now in your browser</a></h2>
+
+<p align="center"><b><a href="https://kuet-rickshaw-rush.vercel.app">kuet-rickshaw-rush.vercel.app</a></b><br>Free, nothing to install. On a phone, turn on the on-screen controller.</p>
+
 **A mission-based rickshaw driving game set on a hand-mapped recreation of the Khulna University of Engineering & Technology (KUET) campus, written in C++17 with SFML 3 and a focus on object-oriented design.**
 
 Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run time. There are no sprite sheets.
@@ -73,11 +77,11 @@ Every rickshaw, building, tree and lamp post is drawn from SFML shapes at run ti
 - 5 story missions with time limits and extra conditions, plus a custom mission builder with a mini-map picker
 - Collisions with buildings and road hazards (potholes, speed breakers); gates, the library and monuments are drivable
 - Garage upgrades saved per account: speed, fuel tank, armor, permanent turbo, 5 paint colours
-- Synthesized engine, wind and UI sounds, plus streaming background music
+- Synthesized sounds: chain, tyres and a creaking frame while you ride, a rickshaw bell at the pickup, wind and menu sounds, plus streaming background music
 - Off-screen compass arrow with live distance to the passenger, then to the drop point, and a gold diamond when the drop point is on screen
 - Every menu works with the mouse as well as the keyboard, and fits small windows
 - Accounts with saved balance, unlocked missions, high score and upgrades; passwords stored as salted Argon2id hashes
-- Pause, help, game-over and mission-complete overlays
+- Pause, help, game-over and mission-complete overlays, and an on-screen PAUSE button
 - F12 screenshot capture
 - Three time-of-day settings (`U` in game)
 
@@ -301,12 +305,12 @@ username passwordHash earnings unlockedMission highScore speed fuel armor turbo 
 
 ## Sound
 
-Implemented in `src/SoundManager.cpp`.
+The sounds are worked out from code in `src/SoundSynth.cpp` at start-up and played by `src/SoundManager.cpp`.
 
-- Engine rumble and wind noise are synthesized at start-up and loop while you drive; the engine pitch and volume follow the real speed, and the pitch rises further when boosting
-- One-shot effects: click, success, error, pickup, damage, turbo, mission complete
+- The moving rickshaw is a loop of chain links, tyres on asphalt and a creaking wooden body. It gets faster and louder with the real speed, and quicker still when boosting. Wind joins in above half speed
+- One-shot effects: click, success, error, pickup (the rickshaw bell), damage (a thud and a rattle), turbo, mission complete
 - Background music streams from `assets/bg music.mp3` (the game runs silently if it is missing)
-- Engine and wind stop when paused, on game over, on overlays and in menus
+- Riding and wind sounds stop when paused, on game over, on overlays and in menus
 
 ---
 
@@ -315,7 +319,8 @@ Implemented in `src/SoundManager.cpp`.
 - **Top-left panel:** mission number, score, fuel bar, hull bar, timer bar (after pickup) and an objective box
 - **Passenger:** until pickup, a gold arrow at the screen edge shows the direction and distance to a passenger who is off screen
 - **Drop point:** a pulsing gold diamond and "DROP POINT" label when on screen; otherwise a gold arrow at the screen edge with direction (N/S/E/W) and distance
-- **Overlays:** pause menu (`P`/`Esc`), help (`H`), mission complete, game over; their buttons can be clicked
+- **PAUSE button:** next to the top-left panel while you drive
+- **Overlays:** pause menu (`P`/`Esc` or the PAUSE button), help (`H`), mission complete, game over; their buttons can be clicked
 - Menus share a neon style and their mouse handling (`src/Ui.cpp`)
 - **F12** saves `kuet_rickshaw_shot_NN.png` in the game folder, using the next free number
 
@@ -444,7 +449,7 @@ With the mouse, click **BUY** on an upgrade. For paint, click a colour and then 
 | `T` | Turbo (missions 4-5 and custom rides) |
 | `R` | Mechanic when out of fuel (full fuel and hull); retry on the game-over panel |
 | `U` | Cycle time of day (morning / afternoon tint / night tint) |
-| `P` / `Esc` | Pause / resume |
+| `P` / `Esc`, or click **PAUSE** | Pause / resume |
 | `H` | Show / hide help |
 | `B` | Back to the Dashboard (while paused; resets the run) |
 | `Q` | Quit (while paused) |
@@ -470,6 +475,7 @@ Runs the unit tests in `tests/` (doctest). They need no window or GPU and cover:
 - Mission rules: timer, drop radius, No Damage / Fuel / No Boost, the mission table, custom rides
 - Vehicle stats: fuel tank, damage, armor, repair, turbo
 - Map data: buildings, passable buildings, roads, reachable drop points
+- Sounds: loops without a seam, effects that start and end in silence and never clip
 
 Tests use temporary files and never touch your `users.txt`. GitHub Actions runs the build, the tests and `make dist` on Windows for every push and pull request.
 
@@ -502,7 +508,8 @@ KUET-Rickshaw-Rush/
 │   ├── Passenger.cpp        # Passengers and pickup
 │   ├── Environment.cpp      # Sky / time-of-day layer
 │   ├── Constants.cpp        # Global constants
-│   └── SoundManager.cpp     # Synthesized SFX + music streaming
+│   ├── SoundSynth.cpp       # Works out the sound effects and loops
+│   └── SoundManager.cpp     # Plays sounds and streams the music
 ├── include/
 │   ├── Auth.h               # Screens, user profile, account manager
 │   ├── PasswordHash.h, SafeFile.h
@@ -512,7 +519,7 @@ KUET-Rickshaw-Rush/
 │   ├── Rickshaw.h, RickshawModel.h, Passenger.h, Environment.h, Minimap.h
 │   ├── GameObject.h / Vehicle.h / Interfaces.h   # Base classes
 │   ├── CustomExceptions.h   # Fuel/time checks
-│   ├── SoundManager.h
+│   ├── SoundSynth.h, SoundManager.h
 │   └── Constants.h
 ├── tests/                   # doctest unit tests (doctest.h is vendored, MIT)
 ├── docs/TESTING.md          # Manual gameplay test checklist
