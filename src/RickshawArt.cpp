@@ -193,6 +193,28 @@ namespace Art {
         glints.draw(target);
     }
 
+    void neonRickshaw(sf::RenderTarget& target, float time, const sf::FloatRect& plate) {
+        static sf::Texture photo;
+        static const bool loaded = photo.loadFromFile("assets/images/neon-rickshaw.jpg");
+        if (!loaded) return backdrop(target, time, plate.size.x + 80.f);
+        photo.setSmooth(true);
+
+        const Point size = target.getView().getSize(), picture(photo.getSize());
+        const float scale = std::max(size.x / picture.x, size.y / picture.y);
+        const Point shown = picture * scale;
+        const float blank = 0.437f * shown.y;     // the middle of the part without detail
+        sf::Sprite sprite(photo);
+        sprite.setScale({scale, scale});
+        sprite.setPosition({(size.x - shown.x) / 2.f, std::clamp(plate.getCenter().y - blank, size.y - shown.y, 0.f)});
+        target.draw(sprite);
+
+        // Darker at the top and the bottom, where words stand on the picture
+        Painter shade;
+        shade.rect({0.f, 0.f}, {size.x, size.y / 2.f}, faded(Night, 0.45f), faded(Night, 0.08f));
+        shade.rect({0.f, size.y / 2.f}, {size.x, size.y / 2.f}, faded(Night, 0.08f), faded(Night, 0.4f));
+        shade.draw(target);
+    }
+
     void valance(sf::RenderTarget& target, float time) {
         Painter paint;
         const float w = target.getView().getSize().x;
