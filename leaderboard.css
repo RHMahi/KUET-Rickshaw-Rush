@@ -1,0 +1,97 @@
+/* Online leaderboard. Same neon panels as the game and the controller. */
+#leaderboard, #leaderboard-toast {
+  --ink: #f6e0fc;
+  --soft: #bec6de;
+  --cyan: #00e5ff;
+  --pink: #f73698;
+  --amber: #f29a5c;
+  --line: rgb(0 229 255 / .2);
+  color: var(--ink);
+  font: 16px/1.4 system-ui, sans-serif;
+}
+
+#leaderboard {
+  box-sizing: border-box;
+  width: min(34rem, 100vw - 20px);
+  max-height: min(44rem, 100dvh - 20px);
+  padding: 0;
+  border: 1px solid var(--cyan);
+  border-radius: 8px;
+  background: #0b1022;
+  overflow: hidden;
+}
+#leaderboard[open] { display: flex; flex-direction: column; }
+#leaderboard::backdrop { background: rgb(4 6 14 / .72); }
+#leaderboard [hidden] { display: none; }
+#leaderboard p { margin: 0; color: var(--soft); font-size: 14px; }
+
+#leaderboard header { display: grid; grid-template-columns: 1fr auto; padding: 14px 10px 12px 18px; border-bottom: 1px solid var(--line); }
+#leaderboard h2 { align-self: center; margin: 0; font-size: 22px; line-height: 1.2; }
+#leaderboard header p { grid-column: 1 / -1; padding-right: 8px; }
+#leaderboard .close { width: 44px; height: 44px; margin: -6px 0 -2px; padding: 11px; border: 0; border-radius: 5px; background: none; color: var(--soft); cursor: pointer; }
+#leaderboard .close svg { display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#leaderboard .close:hover { color: var(--ink); }
+#leaderboard :focus-visible { outline: 3px solid var(--cyan); outline-offset: -3px; }
+
+#leaderboard .list { flex: 1 1 auto; min-height: 90px; overflow-y: auto; overscroll-behavior: contain; }
+#leaderboard table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#leaderboard th { position: sticky; top: 0; z-index: 1; padding: 8px; background: #0b1022; color: var(--soft); font-size: 13px; font-weight: 600; text-align: left; }
+#leaderboard td { padding: 9px 8px; border-top: 1px solid rgb(0 229 255 / .1); overflow-wrap: anywhere; }
+#leaderboard :is(th, td):first-child { width: 3.2rem; padding-left: 18px; }
+#leaderboard :is(th, td):last-child { padding-right: 18px; text-align: right; white-space: nowrap; }
+#leaderboard td:first-child { color: var(--soft); font-weight: 700; }
+#leaderboard td:last-child { font-weight: 600; }
+#leaderboard tr[data-rank] td:first-child { color: var(--amber); }
+#leaderboard tr[data-rank="1"] td { font-size: 18px; font-weight: 700; }
+#leaderboard .you td { background: #0d2a42; }
+#leaderboard .you span { margin-left: 4px; padding: 1px 7px; border-radius: 99px; background: var(--cyan); color: #04121a; font-size: 12px; font-weight: 700; white-space: nowrap; }
+#leaderboard .status:not(:empty) { padding: 26px 18px; text-align: center; }
+#leaderboard .retry { display: block; margin: -8px auto 22px; padding: .6rem 1.4rem; border: 0; border-radius: 4px; background: var(--pink); color: #190311; font: inherit; font-weight: 700; cursor: pointer; }
+
+#leaderboard footer { padding: 12px 18px 14px; border-top: 1px solid var(--line); }
+#leaderboard ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+#leaderboard li { padding: 6px 2px; border-radius: 4px; background: rgb(190 198 222 / .08); color: var(--soft); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+#leaderboard li b { display: block; font-size: 15px; }
+#leaderboard li.done b { color: var(--cyan); }
+
+@media (max-width: 400px) {
+  #leaderboard ol { gap: 4px; }
+  #leaderboard li { font-size: 10.5px; white-space: nowrap; }
+  #leaderboard li b { font-size: 13px; }
+}
+
+/* A phone held sideways has little height: the player's own times go beside the list */
+@media (max-height: 480px) and (min-width: 560px) {
+  #leaderboard { width: min(46rem, 100vw - 20px); }
+  #leaderboard[open] { display: grid; grid-template: auto minmax(0, 1fr) / 1fr 200px; }
+  #leaderboard header { grid-column: 1 / -1; padding-block: 8px; }
+  #leaderboard footer { padding: 10px 14px; border-top: 0; border-left: 1px solid var(--line); overflow-y: auto; }
+  #leaderboard ol { grid-template-columns: 1fr; gap: 3px; }
+  #leaderboard li { display: flex; justify-content: space-between; align-items: center; padding: 4px 9px; }
+}
+
+#leaderboard-toast {
+  position: fixed;
+  z-index: 3;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  margin: 0;
+  padding: 9px 16px;
+  border: 1px solid var(--cyan);
+  border-radius: 6px;
+  background: rgb(9 13 28 / .92);
+  font-size: 15px;
+  text-align: center;
+  pointer-events: none;
+}
+#leaderboard-toast[hidden] { display: none; }
+
+/* Upright phones: only the cup, to leave room for the text beside the buttons */
+@media (orientation: portrait) and (max-width: 640px) {
+  #leaderboard-open { width: 44px; padding: 0; justify-content: center; }
+  #leaderboard-open span { display: none; }
+}
