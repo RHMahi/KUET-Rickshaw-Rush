@@ -72,13 +72,13 @@ namespace KUET {
         const bool busy = status != Status::Idle;
         spots.clear();
 
-        Art::backdrop(target, animTimer, 580.f);
+        const Point plate(cx - 250.f, top + 176.f), plateSize(500.f, 440.f);
+        Art::neonRickshaw(target, animTimer, {plate, plateSize});
         Art::valance(target, animTimer);
 
         lettering(target, Phrase::Logo, 70.f, {cx, top + 94.f});
         title(target, "KUET Rickshaw Rush", 25.f, {cx, top + 152.f}, Align::Centre, Cream);
 
-        const Point plate(cx - 250.f, top + 176.f), plateSize(500.f, 440.f);
         Art::plate(target, plate, plateSize);
 
         // Log in | Register
