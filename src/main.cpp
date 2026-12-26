@@ -1440,12 +1440,14 @@ else {
             currentState->render(window, font);
         }
 
+#ifndef __EMSCRIPTEN__   // the web page has its own, which stays big enough to tap
         // === PAUSE BUTTON, next to the status panel ===
         if (isPlaying && !paused && !helpOpen && !isGameOver && !waitingForNextMission) {
             window.setView(window.getDefaultView());
             Ui::button(window, playingScreen->panelButtons(), static_cast<int>(PanelButton::Pause),
                        sf::Vector2f(455.f, 14.f), sf::Vector2f(150.f, 46.f), "PAUSE   [ P ]", font, plainButton);
         }
+#endif
 
         // === PAUSE MENU OVERLAY ===
         if (paused && !helpOpen && isPlaying && !isGameOver && !waitingForNextMission) {
