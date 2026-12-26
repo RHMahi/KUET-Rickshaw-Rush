@@ -12,7 +12,7 @@ namespace KUET {
         Click,        // button / key click
         Success,      // login success / mission complete fanfare
         Error,        // login error / invalid action
-        Pickup,       // passenger picked up
+        Pickup,       // passenger picked up: the rickshaw bell
         Damage,       // collision / pothole hit
         Turbo,        // boost activation
         Complete,     // mission completed
@@ -26,7 +26,7 @@ namespace KUET {
         static bool initialized;
         static float masterVolume;
 
-        // Looping ambient layers (engine / wind)
+        // Looping layers: the moving rickshaw ("engine": chain and tyres) and wind
         static std::unique_ptr<sf::SoundBuffer> engineBuf;
         static std::unique_ptr<sf::Sound> engineSound;
         static bool enginePlaying;
@@ -47,7 +47,7 @@ namespace KUET {
         static void play(SFX sfx);
         static void setMasterVolume(float v);
 
-        // Engine / ambient layers
+        // Moving rickshaw / ambient layers
         static void startEngine();
         static void stopEngine();
         static void setEngine(float speedFrac, bool boosting);
