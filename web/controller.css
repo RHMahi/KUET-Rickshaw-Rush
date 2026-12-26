@@ -125,8 +125,8 @@
     font-weight: 400;
     text-align: center;
   }
-  /* Next to the button in the menus; the login has its own note there */
-  #controls.on:not([data-screen="Mission"]) .turn-hint { top: calc(var(--bar-top, 0px) + 12px); right: 110px; line-height: 1.35; text-align: left; }
+  /* Next to the buttons in the menus; the login has its own note there */
+  #controls.on:not([data-screen="Mission"]) .turn-hint { top: calc(var(--bar-top, 0px) + 12px); right: 160px; line-height: 1.35; text-align: left; }
   #controls.on[data-screen="Login"] .turn-hint { display: none; }
 }
 @media (max-width: 480px) {

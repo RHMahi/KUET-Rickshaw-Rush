@@ -1,6 +1,6 @@
 # KUET Rickshaw Rush - browser build
 #
-# Compiles the unmodified game (../src, ../include) to WebAssembly. SFML's own
+# Compiles the game (../src, ../include) to WebAssembly. SFML's own
 # shape, text, font and image code is used as is; backend/ replaces its OpenGL,
 # window, keyboard and audio code with browser versions.
 #
@@ -18,7 +18,7 @@ SODIUM_SHA256  := 8e5aeca07a723a27bbecc3beef14b0068d37e7fc0e97f51b3f1c82d2a58005
 DEPS   := deps
 BUILD  := build
 DIST   := dist
-PAGE   := index.html controller.css controller.js
+PAGE   := index.html controller.css controller.js leaderboard.css leaderboard.js
 SFML   := $(DEPS)/SFML-$(SFML_VERSION)
 SODIUM := $(DEPS)/sodium
 
@@ -36,7 +36,7 @@ LDFLAGS  := -O2 -fexceptions -sUSE_FREETYPE=1 \
             -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 $(ASYNCIFY_ONLY) \
             -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
             -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=1MB -sEXIT_RUNTIME \
-            -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAP16 \
+            -sENVIRONMENT=web -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAP16,UTF8ToString \
             --embed-file ../assets/fonts@/game/assets/fonts
 
 # Parts of SFML that need no platform code

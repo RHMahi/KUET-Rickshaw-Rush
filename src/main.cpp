@@ -760,7 +760,8 @@ else {
                                   << rewardAmount << " TK | Total Score: " << totalScore << "\n";
                     else
                         cout << "[COMPLETE] Mission " << currentMissionIdx+1 << " completed! +" 
-                                  << rewardAmount << " TK | Total Score: " << totalScore << "\n";
+                                  << rewardAmount << " TK | Total Score: " << totalScore
+                                  << " | Time: " << std::round((cm->getTimeLimit() - cm->getTimeLeft()) * 100.f) / 100.f << "s\n";
                 }
                 
                 if (cm->getStatus() == 3) {

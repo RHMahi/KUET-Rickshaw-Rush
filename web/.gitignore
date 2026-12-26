@@ -2,3 +2,5 @@
 build/
 dist/
 deps/
+node_modules/
+.vercel/
