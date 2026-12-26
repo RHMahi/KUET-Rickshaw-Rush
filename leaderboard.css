@@ -22,7 +22,7 @@
 }
 #leaderboard[open] { display: flex; flex-direction: column; }
 #leaderboard::backdrop { background: rgb(4 6 14 / .72); }
-#leaderboard [hidden] { display: none; }
+#leaderboard [hidden] { display: none !important; }
 #leaderboard p { margin: 0; color: var(--soft); font-size: 14px; }
 
 #leaderboard header { display: grid; grid-template-columns: 1fr auto; padding: 14px 10px 12px 18px; border-bottom: 1px solid var(--line); }
