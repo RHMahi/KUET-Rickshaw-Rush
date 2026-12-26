@@ -46,6 +46,8 @@
 }
 .controls-bar .key { display: flex; align-items: center; gap: .45rem; height: 40px; padding: 0 .75rem; }
 .controls-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#controls-pause { border-color: var(--pink); }
+#controls-pause svg { stroke-width: 3.2; }
 #controls:not(.on) .controls-bar .key { opacity: .72; }
 #controls:not(.on) .controls-bar .key:is(:hover, :focus-visible) { opacity: 1; }
 #controls.on #controls-toggle { border-color: var(--cyan); color: var(--cyan); }

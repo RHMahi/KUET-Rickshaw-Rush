@@ -11,6 +11,10 @@ const Controller = (() => {
   root.hidden = true;
   root.innerHTML = `
     <div class="controls-bar">
+      <button type="button" class="key" id="controls-pause" aria-label="Pause the game" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>
+        <span>Pause</span>
+      </button>
       <button type="button" class="key" id="controls-pad" hidden></button>
       <button type="button" class="key" id="controls-toggle" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.3l-.8 3a2.4 2.4 0 0 1-4.2.8L15 15H9l-1.8 2.1a2.4 2.4 0 0 1-4.2-.8l-.8-3A5 5 0 0 1 7 7zM7 10v3M5.5 11.5h3M15.5 11.5h.01M18 11.5h.01"/></svg>
@@ -38,10 +42,12 @@ const Controller = (() => {
   const find = (selector) => root.querySelector(selector);
   const toggle = find('#controls-toggle');
   const padSwitch = find('#controls-pad');
+  const pause = find('#controls-pause');
   let on = false;
   let screen = 'Login';
   let pad = 'typing'; // typing, drive or none
   let shift = false;
+  let driving = true; // false on the pause menu and the result panels
 
   // ---- Key events ----
   const held = new Map(); // code -> { key, timer }
@@ -203,6 +209,8 @@ const Controller = (() => {
   function releaseAll() {
     for (const release of letGo) release();
   }
+  // Only for keyboard players: the controller has a pause key of its own
+  function updatePause() { pause.hidden = on || screen !== 'Mission' || !driving; }
   function update() {
     root.classList.toggle('on', on);
     root.dataset.screen = screen;
@@ -210,6 +218,7 @@ const Controller = (() => {
     toggle.lastElementChild.textContent = on ? 'Hide' : 'Controller';
     toggle.setAttribute('aria-label', on ? 'Hide the on-screen controller' : 'Show the on-screen controller');
     padSwitch.hidden = !on || screen !== 'Mission';
+    updatePause();
     padSwitch.textContent = pad === 'drive' ? 'Keyboard' : 'Drive';
     find('.drive').hidden = !on || pad !== 'drive';
     find('.typing').hidden = !on || pad !== 'typing';
@@ -233,6 +242,8 @@ const Controller = (() => {
   // Only offer what the current moment can use, and light up the way forward
   function setMoment(moment) {
     const paused = moment === 'paused';
+    driving = moment === 'driving';
+    updatePause();
     const ended = moment === 'failed' || moment === 'complete' || moment === 'finished';
     action.menu.hidden = action.quit.hidden = !paused;
     action.repair.hidden = moment !== 'driving' && moment !== 'failed';
@@ -248,6 +259,7 @@ const Controller = (() => {
   }
 
   toggle.addEventListener('click', () => { setOn(!on); document.getElementById('canvas').focus(); });
+  pause.addEventListener('click', () => { send('keydown', 'KeyP', 'p'); send('keyup', 'KeyP', 'p'); document.getElementById('canvas').focus(); });
   padSwitch.addEventListener('click', () => { showPad(pad === 'drive' ? 'typing' : 'drive'); document.getElementById('canvas').focus(); });
   root.addEventListener('contextmenu', (event) => event.preventDefault());
   addEventListener('blur', releaseAll);
