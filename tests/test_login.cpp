@@ -216,7 +216,7 @@ TEST_CASE_FIXTURE(OnlineFixture, "an account made on another device opens with i
     CHECK(user.getUnlockedMission() == 4);
     CHECK(user.getFuelUpgrade() == 2);
     CHECK(user.getPaintIndex() == 3);
-    CHECK(AuthManager::progressOf("driver1", "pw") == "450 4 210 1 2 0 0 3");   // the copy on this device
+    CHECK(AuthManager::progressOf("driver1", "pw") == "450 4 210 1 2 0 0 3 0");   // the copy on this device
 }
 
 TEST_CASE_FIXTURE(OnlineFixture, "an account of this device is offered to the server") {
@@ -224,7 +224,7 @@ TEST_CASE_FIXTURE(OnlineFixture, "an account of this device is offered to the se
     server.known = {"driver1", "0 1 0 0 0 0 0 0"};
     logIn("driver1", "pw");
     CHECK(opensDashboard());
-    CHECK(server.got.progress == "0 1 0 0 0 0 0 0");
+    CHECK(server.got.progress == "0 1 0 0 0 0 0 0 0");
 }
 
 TEST_CASE_FIXTURE(OnlineFixture, "what the server refuses is explained") {

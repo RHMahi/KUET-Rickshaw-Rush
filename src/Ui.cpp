@@ -282,6 +282,16 @@ namespace Ui {
         return {{left, at.y - picture / 2.f}, {width, picture}};
     }
 
+    void stars(sf::RenderTarget& target, int earned, sf::Vector2f centre, float size) {
+        Painter paint;
+        for (int i = 0; i < 3; ++i) {
+            const sf::Vector2f at = centre + sf::Vector2f((i - 1) * size * 1.15f, 0.f);
+            Art::icon(paint, Art::Icon::Star, at + sf::Vector2f(0.f, size * 0.06f), size * 1.12f, faded(Enamel::Night, 0.6f));
+            Art::icon(paint, Art::Icon::Star, at, size, i < earned ? Enamel::Yellow : sf::Color(44, 84, 98));
+        }
+        paint.draw(target);
+    }
+
     void bar(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, float fraction, sf::Color color) {
         Painter paint;
         const float radius = size.y / 2.f, filled = std::clamp(fraction, 0.f, 1.f) * (size.x - 4.f);

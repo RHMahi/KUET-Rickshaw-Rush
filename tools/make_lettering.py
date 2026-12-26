@@ -31,6 +31,13 @@ PHRASES = [
     "সাবাশ মামা!",        # WellDone
     "আহা রে!",           # OhNo
     "চালানোর নিয়ম",      # HowToDrive
+    "স্পেশাল মিশন",       # Specials, then one for each special ride:
+    "পরীক্ষার ৫ মিনিট",    # 5 minutes to the exam
+    "গরম চা",            # hot tea
+    "বৃষ্টির দিন",         # rainy day
+    "মামা বনাম মামা",     # Mama vs Mama
+    "রাতের হল",          # the halls at night
+    "কনভোকেশন",          # convocation
 ]
 
 

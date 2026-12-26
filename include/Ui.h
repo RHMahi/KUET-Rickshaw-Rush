@@ -60,7 +60,8 @@ namespace KUET {
         enum class Align { Left, Centre, Right };
         // Painted Bangla words. RickshawLettering.ttf holds one picture for each,
         // in this order (see tools/make_lettering.py).
-        enum class Phrase { Logo, Blessing, LetsGo, Garage, OwnRoute, ShortStop, WellDone, OhNo, HowToDrive };
+        enum class Phrase { Logo, Blessing, LetsGo, Garage, OwnRoute, ShortStop, WellDone, OhNo, HowToDrive,
+                            Specials, SpecialRide1, SpecialRide6 = SpecialRide1 + 5 };
 
         // Reads the menu fonts. Where one is missing, `spare` takes its place and
         // the Bangla words are left out.
@@ -101,6 +102,8 @@ namespace KUET {
         sf::FloatRect fact(sf::RenderTarget& target, Art::Icon icon, const std::string& words, float size,
                            sf::Color iconColor, sf::Color textColor, sf::Vector2f at, Align align = Align::Left,
                            Face face = Face::Bold);
+        // A row of three stars, the earned ones golden
+        void stars(sf::RenderTarget& target, int earned, sf::Vector2f centre, float size);
         void bar(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, float fraction, sf::Color color);
         // Darkens the game behind a panel
         void veil(sf::RenderTarget& target, float strength);

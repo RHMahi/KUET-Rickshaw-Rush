@@ -1,5 +1,6 @@
 #include "../include/Hud.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace KUET {
@@ -35,6 +36,17 @@ namespace Hud {
             text(target, Face::Bold, std::to_string((int)(share * 100.f)) + "%", 15.f, mixed(colour, Cream, 0.45f), {pos.x + width, pos.y}, Align::Right);
             bar(target, {pos.x, pos.y + 12.f}, {width, 13.f}, share, colour);
         }
+        void meterGauge(sf::RenderTarget& target, const RideMeter& meter, Point pos, float width) {
+            const sf::Color colour = levelColour(meter.share);
+            fact(target, meter.icon, meter.label, 15.f, mixed(colour, Cream, 0.25f), Cream, pos, Align::Left);
+            text(target, Face::Bold, meter.value, 15.f, mixed(colour, Cream, 0.45f), {pos.x + width, pos.y}, Align::Right);
+            bar(target, {pos.x, pos.y + 12.f}, {width, 13.f}, meter.share, colour);
+        }
+
+        // The size, up to `size`, at which the words fit
+        float fitting(const sf::RenderTarget& target, Face face, const std::string& words, float size, float width) {
+            return std::min(size, size * width / std::max(1.f, textWidth(target, face, words, size)));
+        }
 
         void panel(sf::RenderTarget& target, const RideStatus& ride, float time) {
             const Point pos(14.f, 14.f);
@@ -51,8 +63,8 @@ namespace Hud {
             // The clock runs from the pickup
             const Point clock = pos + Point(PanelSize.x - 56.f, 84.f);
             const float share = std::clamp(ride.timeLeft / std::max(1.f, ride.timeLimit), 0.f, 1.f);
-            const bool hurry = ride.aboard && ride.timeLeft <= 10.f;
-            const sf::Color hand = hurry ? Red : ride.aboard ? Yellow : sf::Color(66, 124, 138);
+            const bool running = ride.aboard || ride.running, hurry = running && ride.timeLeft <= 10.f;
+            const sf::Color hand = hurry ? Red : running ? Yellow : sf::Color(66, 124, 138);
             const float beat = hurry ? 1.5f * std::abs(std::sin(time * 6.f)) : 0.f;
             paint.disc(clock, 37.f + beat, sf::Color(4, 28, 40));
             paint.ring(clock, 29.f, 35.f + beat, sf::Color(26, 72, 88));
@@ -62,15 +74,20 @@ namespace Hud {
             text(target, Face::Bold, "sec", 12.f, Soft, clock + Point(0.f, 17.f), Align::Centre);
 
             text(target, Face::Title, ride.heading, 18.f, Cream, pos + Point(16.f, 19.f));
-            text(target, Face::Bold, "Score " + std::to_string(ride.score), 16.f, Yellow, pos + Point(PanelSize.x - 16.f, 19.f), Align::Right);
+            text(target, Face::Bold, ride.corner.empty() ? "Score " + std::to_string(ride.score) : ride.corner, 16.f, Yellow, pos + Point(PanelSize.x - 16.f, 19.f), Align::Right);
 
             // What to do now
             const float room = PanelSize.x - 136.f;
-            const std::string task = ride.aboard ? "Take them to " + ride.destination : "Pick up " + ride.passenger;
-            const float letters = std::min(20.f, 20.f * (room - 28.f) / textWidth(target, Face::Bold, task, 20.f));
+            const std::string task = !ride.task.empty() ? ride.task
+                                   : ride.aboard ? "Take them to " + ride.destination : "Pick up " + ride.passenger;
+            const float letters = fitting(target, Face::Bold, task, 20.f, room - 28.f);
             fact(target, ride.aboard ? Icon::Pin : Icon::Person, task, letters, Yellow, Cream, pos + Point(16.f, 66.f));
-            if (!ride.aboard) {
+            if (ride.noFuel) {
+                text(target, Face::Bold, showKeys ? "Tank empty! Press R to repair" : "Tank empty! Tap Repair", 16.f, Warning, pos + Point(16.f, 93.f));
+            } else if (ride.waiting) {
                 text(target, Face::Text, showKeys ? "Stop beside them and press Space" : "Stop beside them and tap Pick up", 15.f, Soft, pos + Point(16.f, 93.f));
+            } else if (ride.meter) {
+                // The gauge below says how it is going
             } else if (ride.rules.empty()) {
                 fact(target, Icon::Coin, std::to_string(ride.fare) + " TK if you arrive in time", 15.f, Yellow, Soft, pos + Point(16.f, 93.f), Align::Left, Face::Text);
             }
@@ -81,7 +98,46 @@ namespace Hud {
 
             const float half = (PanelSize.x - 48.f) / 2.f;
             gauge(target, Icon::Drop, "Fuel", ride.fuel, pos + Point(16.f, 134.f), half);
-            gauge(target, Icon::Shield, "Body", ride.body, pos + Point(32.f + half, 134.f), half);
+            if (ride.meter) meterGauge(target, *ride.meter, pos + Point(32.f + half, 134.f), half);
+            else gauge(target, Icon::Shield, "Body", ride.body, pos + Point(32.f + half, 134.f), half);
+        }
+
+        // The glass on the seat, large enough to drive by
+        void teaGlass(sf::RenderTarget& target, sf::Vector2f swing, float tea, float time) {
+            const Point pos(14.f, PanelSize.y + 26.f), size(118.f, 150.f), c = pos + Point(size.x / 2.f, 78.f);
+            const float reach = std::min(1.3f, swing.length()), lean = std::clamp(swing.x, -1.3f, 1.3f) * 22.f, danger = std::clamp((reach - 0.55f) / 0.45f, 0.f, 1.f);
+            Painter paint;
+            paint.roundRect(pos, size, 14.f, faded(Plate, 0.93f), faded(PlateDeep, 0.93f));
+            paint.roundFrame(pos, size, 14.f, 2.f + 1.5f * danger, mixed(Yellow, Red, danger));
+            const float top = 44.f - 78.f * tea;
+            auto side = [&](float y) { return 26.f + (44.f - y) * 0.10f; };      // the glass is wider at the rim
+            paint.convex({c + Point(-side(-46.f) - 3.f, -46.f), c + Point(side(-46.f) + 3.f, -46.f), c + Point(29.f, 48.f), c + Point(-29.f, 48.f)}, faded(sf::Color::White, 0.25f));
+            const float left = std::clamp(top + lean, -46.f, 43.f), right = std::clamp(top - lean, -46.f, 43.f);
+            paint.convex({c + Point(-side(left), left), c + Point(side(right), right), c + Point(26.f, 44.f), c + Point(-26.f, 44.f)}, sf::Color(206, 118, 46), sf::Color(140, 62, 22));
+            paint.line(c + Point(-side(left), left), c + Point(side(right), right), 4.f, sf::Color(242, 188, 120));
+            paint.line(c + Point(-side(-40.f) + 6.f, -38.f), c + Point(-20.f, 38.f), 4.f, faded(sf::Color::White, 0.35f));
+            for (int i = 0; i < 4; ++i) {       // steam, or drops when it goes over the rim
+                const float t = std::fmod(time * 0.6f + i * 0.25f, 1.f);
+                if (danger < 0.9f) paint.disc(c + Point(12.f * std::sin(time * 1.5f + i * 1.8f), -50.f - 20.f * t), 3.f + 5.f * t, faded(sf::Color::White, 0.32f * (1.f - t)), faded(sf::Color::White, 0.f));
+                else paint.disc(c + Point((swing.x > 0.f ? -1.f : 1.f) * (34.f + 14.f * t), -44.f + 60.f * t * t), 4.f, sf::Color(206, 118, 46));
+            }
+            paint.draw(target);
+            text(target, Face::Bold, danger > 0.9f ? "Spilling!" : danger > 0.f ? "Careful" : "Steady", 14.f, danger > 0.f ? Warning : Soft, pos + Point(size.x / 2.f, 137.f), Align::Centre);
+        }
+
+        // Someone talking, in a bubble over their head
+        void bubble(sf::RenderTarget& target, const std::string& words, Point speaker) {
+            const Point ws = target.getView().getSize();
+            const float size = 17.f, width = textWidth(target, Face::Bold, words, size) + 34.f, height = 40.f;
+            const Point tip(std::clamp(speaker.x, 40.f, ws.x - 40.f), std::clamp(speaker.y - 58.f, PanelSize.y + 84.f, ws.y - 90.f));
+            Point pos(std::clamp(tip.x - width * 0.4f, 12.f, std::max(12.f, ws.x - width - 12.f)), tip.y - 14.f - height);
+            Painter paint;
+            paint.roundRect(pos - Point(2.5f, 2.5f), {width + 5.f, height + 5.f}, 16.f, Night);
+            paint.triangle(tip + Point(-13.f, -17.f), tip + Point(13.f, -17.f), tip + Point(0.f, 4.f), Night, Night, Night);
+            paint.roundRect(pos, {width, height}, 14.f, Cream);
+            paint.triangle(tip + Point(-9.f, -16.f), tip + Point(9.f, -16.f), tip, Cream, Cream, Cream);
+            paint.draw(target);
+            text(target, Face::Bold, words, size, Night, pos + Point(17.f, height / 2.f));
         }
 
         // Points to the next stop: on it while it is in sight, else at the edge of the screen
@@ -110,7 +166,7 @@ namespace Hud {
                 pin.disc(head, 18.f, Red);
                 pin.flower(head, 15.f, 8, Cream, Yellow, Red, time * 0.6f);
                 pin.draw(target);
-                label("Drop here", stop + Point(0.f, 24.f));
+                label(ride.stopWords, stop + Point(0.f, 24.f));
                 return;
             }
 
@@ -125,6 +181,7 @@ namespace Hud {
                 if (edge.x > margin + 1.f) edge.x = taken.x;
                 else edge.y = taken.y;
             }
+            if (ride.glass && edge.x < 250.f && edge.y < PanelSize.y + 230.f) edge.y = PanelSize.y + 230.f;
             const float push = 4.f * std::sin(time * 6.f);
             Painter arrow;
             arrow.at.translate(edge).rotate((stop - edge).angle()).translate({push, 0.f});
@@ -140,9 +197,10 @@ namespace Hud {
                   edge + Point(0.f, edge.y > centre.y ? -40.f : 40.f));
         }
 
-        void keyHints(sf::RenderTarget& target) {
-            static const char* hints[][2] = {{"WASD", "Drive"}, {"Shift", "Boost"}, {"Space", "Pick up"}, {"R", "Repair"},
-                                             {"U", "Day/night"}, {"P", "Pause"}, {"H", "Help"}};
+        void keyHints(sf::RenderTarget& target, bool ownWeather) {
+            std::vector<std::array<const char*, 2>> hints = {{"WASD", "Drive"}, {"Shift", "Boost"}, {"Space", "Pick up"}, {"R", "Repair"},
+                                                             {"P", "Pause"}, {"H", "Help"}};
+            if (!ownWeather) hints.insert(hints.begin() + 4, {"U", "Day/night"});
             const float size = 15.f, gap = 18.f;
             float width = -gap;
             for (const auto& h : hints) width += textWidth(target, Face::Bold, h[0], size) + 7.f + textWidth(target, Face::Text, h[1], size) + gap;
@@ -163,11 +221,15 @@ namespace Hud {
         const Point window = target.getDefaultView().getSize();
         open(target, screen, {900.f, 480.f}, zoom);
         const Point view = target.getView().getSize();
-        pointer(target, status, status.stop * (view.x / window.x), time);
+        const float scale = view.x / window.x;
+        if (status.hasStop) pointer(target, status, status.stop * scale, time);
+        if (!status.words.empty()) bubble(target, status.words, status.speaker * scale);
         panel(target, status, time);
+        if (status.glass) teaGlass(target, *status.glass, status.meter ? status.meter->share : 1.f, time);
+        if (!status.banner.empty()) title(target, status.banner, status.banner.size() < 4 ? 110.f : 62.f, {view.x / 2.f, view.y * 0.7f}, Align::Centre, Yellow);
         if (pauseButton)
             button(target, screen.panelButtons(), static_cast<int>(PanelButton::Pause), {PanelSize.x + 28.f, 14.f}, {126.f, 48.f}, "Pause", Style::Plain, "P");
-        if (showKeys) keyHints(target);
+        if (showKeys) keyHints(target, status.meter.has_value());
     }
 
     void paused(sf::RenderTarget& target, PlayingScreen& screen, float zoom) {
@@ -216,16 +278,83 @@ namespace Hud {
         panelButton(target, screen, PanelButton::CloseHelp, {c.x, c.y + 238.f}, 260.f, "Got it", Style::Primary, "H");
     }
 
+    void briefing(sf::RenderTarget& target, PlayingScreen& screen, SpecialRide ride, int bestStars, float zoom, float time) {
+        const Point c = open(target, screen, {680.f, 620.f}, zoom);
+        const SpecialInfo& info = specialInfo(ride);
+        veil(target, 0.55f);
+        Art::plate(target, c - Point(320.f, 286.f), {640.f, 572.f});
+        lettering(target, (Phrase)((int)Phrase::SpecialRide1 + (int)ride), (ride == SpecialRide::Rain ? 80.f : 62.f) + std::sin(time * 2.2f), c - Point(0.f, 210.f));
+        title(target, info.name, 27.f, c - Point(0.f, 144.f), Align::Centre, Cream);
+        text(target, Face::Text, info.pitch, 18.f, Soft, c - Point(0.f, 111.f), Align::Centre);
+
+        fact(target, Icon::Coin, "Up to " + std::to_string(info.fare) + " TK", 19.f, Yellow, Yellow, c + Point(-150.f, -72.f), Align::Centre);
+        fact(target, Icon::Clock, std::to_string(info.seconds) + " s", 19.f, Sky, Cream, c + Point(20.f, -72.f), Align::Centre);
+        stars(target, bestStars, c + Point(160.f, -73.f), 24.f);
+
+        inset(target, c - Point(276.f, 42.f), {552.f, 172.f}, sf::Color(66, 124, 138));
+        float y = c.y - 14.f;
+        for (const auto& tip : info.tips) {
+            fact(target, tip.icon, tip.words, fitting(target, Face::Bold, tip.words, 18.f, 490.f), Yellow, Cream, {c.x - 254.f, y});
+            y += 38.f;
+        }
+        fact(target, Icon::Star, info.stars, fitting(target, Face::Bold, info.stars, 17.f, 490.f), Yellow, Yellow, {c.x - 254.f, y});
+
+        const Point row = c + Point(0.f, 192.f);
+        panelButton(target, screen, PanelButton::Specials, row - Point(150.f, 0.f), 220.f, "Other rides", Style::Plain, "Esc");
+        panelButton(target, screen, PanelButton::StartRide, row + Point(120.f, 0.f), 290.f, "Start the ride", Style::Primary, "Enter");
+    }
+
+    void result(sf::RenderTarget& target, PlayingScreen& screen, const SpecialResult& ride, float zoom, float time) {
+        const Point c = open(target, screen, {700.f, 520.f}, zoom);
+        const SpecialInfo& info = specialInfo(ride.ride);
+        veil(target, 0.62f);
+        if (ride.done) Art::petalRain(target, time);
+        Art::plate(target, c - Point(320.f, 236.f), {640.f, 472.f});
+        lettering(target, ride.done ? Phrase::WellDone : Phrase::OhNo, 62.f, c - Point(0.f, 166.f));
+        title(target, info.name, 25.f, c - Point(0.f, 104.f), Align::Centre, Cream);
+
+        if (ride.done) {
+            // One star after the other drops into its place
+            Painter paint;
+            for (int i = 0; i < 3; ++i) {
+                const Point at = c + Point((i - 1) * 84.f, i == 1 ? -44.f : -36.f);
+                const float t = std::clamp((time - 0.25f - 0.3f * i) / 0.25f, 0.f, 1.f), size = i == 1 ? 74.f : 64.f;
+                Art::icon(paint, Icon::Star, at, size, sf::Color(28, 66, 82));
+                if (i < ride.stars && t > 0.f) Art::icon(paint, Icon::Star, at, size * (2.f - t), faded(Yellow, t));
+            }
+            paint.draw(target);
+            inset(target, c + Point(-236.f, 14.f), {472.f, 72.f}, sf::Color(66, 124, 138));
+            const std::string pay = "+" + std::to_string(ride.fare) + " TK";
+            fact(target, Icon::Coin, pay, 23.f, Yellow, Cream, c + Point(-118.f, 38.f), Align::Centre);
+            text(target, Face::Text, "fare", 15.f, Soft, c + Point(-118.f, 68.f), Align::Centre);
+            fact(target, Icon::Clock, std::to_string((int)std::lround(ride.seconds)) + " s", 23.f, Sky, Cream, c + Point(118.f, 38.f), Align::Centre);
+            text(target, Face::Text, "ride time", 15.f, Soft, c + Point(118.f, 68.f), Align::Centre);
+            const std::string line = ride.stars == 3 ? (ride.record ? "Perfect ride! That's all three stars." : "Perfect ride, once more!") : info.stars;
+            text(target, Face::Bold, line, fitting(target, Face::Bold, line, 17.f, 560.f), ride.stars == 3 ? Yellow : Soft, c + Point(0.f, 112.f), Align::Centre);
+        } else {
+            text(target, Face::Bold, ride.reason, fitting(target, Face::Bold, ride.reason, 22.f, 560.f), Warning, c - Point(0.f, 44.f), Align::Centre);
+            inset(target, c + Point(-276.f, -14.f), {552.f, 118.f}, sf::Color(66, 124, 138));
+            float y = c.y + 10.f;
+            for (const auto& tip : info.tips) {
+                fact(target, tip.icon, tip.words, fitting(target, Face::Bold, tip.words, 17.f, 490.f), Yellow, Cream, {c.x - 254.f, y});
+                y += 34.f;
+            }
+        }
+        const Point row = c + Point(0.f, 166.f);
+        panelButton(target, screen, PanelButton::Retry, row - Point(196.f, 0.f), 184.f, ride.done ? "Again" : "Try again", ride.done ? Style::Plain : Style::Primary, "R");
+        panelButton(target, screen, PanelButton::Specials, row, 192.f, "Other rides", ride.done ? Style::Primary : Style::Plain, "Enter");
+        panelButton(target, screen, PanelButton::Dashboard, row + Point(196.f, 0.f), 184.f, "Dashboard", Style::Plain, "Esc");
+    }
+
     void result(sf::RenderTarget& target, PlayingScreen& screen, const RideResult& ride, float zoom, float time) {
         const Point c = open(target, screen, {640.f, 480.f}, zoom);
-        const bool allDone = !ride.custom && ride.finished >= 5;
-        const bool good = ride.done || allDone;
+        const bool good = ride.done;
         veil(target, 0.62f);
         if (good) Art::petalRain(target, time);
 
         Art::plate(target, c - Point(290.f, 212.f), {580.f, 424.f});
         lettering(target, good ? Phrase::WellDone : Phrase::OhNo, 62.f, c - Point(0.f, 140.f));
-        title(target, allDone ? "All 5 rides done!" : ride.done ? "Passenger dropped" : "Ride failed", 25.f, c - Point(0.f, 78.f), Align::Centre, Cream);
+        title(target, ride.opensSpecials ? "All 5 rides done!" : ride.done ? "Passenger dropped" : "Ride failed", 25.f, c - Point(0.f, 78.f), Align::Centre, Cream);
 
         if (ride.done) {
             inset(target, c - Point(236.f, 50.f), {472.f, 82.f}, sf::Color(66, 124, 138));
@@ -239,17 +368,20 @@ namespace Hud {
                 fact(target, facts[i].icon, facts[i].value, 23.f, facts[i].colour, Cream, {x, c.y - 23.f}, Align::Centre);
                 text(target, Face::Text, facts[i].label, 15.f, Soft, {x, c.y + 9.f}, Align::Centre);
             }
-        } else if (!good) {
+        } else {
             text(target, Face::Bold, ride.reason, 21.f, Warning, c - Point(0.f, 28.f), Align::Centre);
             text(target, Face::Text, ride.canRetry ? "Try again: you start with full fuel and body." : "", 17.f, Soft, c + Point(0.f, 4.f), Align::Centre);
         }
-        const std::string line = ride.custom ? "" : allDone ? "Every stop on campus is yours. Score " + std::to_string(ride.score) + "."
+        const std::string line = ride.custom ? "" : ride.opensSpecials ? "Every stop on campus is yours. Six special rides are open now!"
                                : ride.done ? "Next: " + ride.next : std::to_string(ride.finished) + " of 5 missions finished";
-        text(target, Face::Text, line, 17.f, Cream, c + Point(0.f, good && !ride.done ? -16.f : 60.f), Align::Centre);
+        text(target, Face::Text, line, 17.f, Cream, c + Point(0.f, 60.f), Align::Centre);
 
         const bool next = ride.done && !ride.next.empty();
         const Point row = c + Point(0.f, 134.f);
-        if (next || (!ride.done && ride.canRetry)) {
+        if (ride.opensSpecials) {
+            panelButton(target, screen, PanelButton::Specials, row - Point(124.f, 0.f), 232.f, "Special rides", Style::Primary, "Enter");
+            panelButton(target, screen, PanelButton::Dashboard, row + Point(124.f, 0.f), 232.f, "Dashboard", Style::Plain, "Esc");
+        } else if (next || (!ride.done && ride.canRetry)) {
             panelButton(target, screen, next ? PanelButton::Next : PanelButton::Retry, row - Point(124.f, 0.f), 232.f,
                         next ? "Next ride" : "Try again", Style::Primary, next ? "Enter" : "R");
             panelButton(target, screen, PanelButton::Dashboard, row + Point(124.f, 0.f), 232.f, "Dashboard", Style::Plain, "Esc");

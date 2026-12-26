@@ -3,9 +3,12 @@
 
 #include "Ui.h"
 #include <SFML/Graphics.hpp>
+#include <optional>
 #include <string>
 
 namespace KUET {
+
+    enum class SpecialRide;      // see SpecialMissions.h
 
     class UserProfile {
     private:
@@ -22,10 +25,12 @@ namespace KUET {
         int turboUpgrade;     // 0/1 permanent turbo unlock
         int paintIndex;       // 0..4 paint scheme
 
+        int specialStars;     // best stars of the six special rides, two bits for each
+
     public:
         UserProfile();
         UserProfile(std::string uname, std::string passHash, int earnings = 0, int mission = 1, int score = 0,
-                    int speed = 0, int fuel = 0, int armor = 0, int turbo = 0, int paint = 0);
+                    int speed = 0, int fuel = 0, int armor = 0, int turbo = 0, int paint = 0, int stars = 0);
 
         std::string getUsername() const;
         std::string getPasswordHash() const;
@@ -40,6 +45,11 @@ namespace KUET {
         int getTurboUpgrade() const;
         int getPaintIndex() const;
 
+        bool hasSpecials() const;                 // open once all five story missions are done
+        int getStars(SpecialRide ride) const;     // 0 = never finished, 3 = perfect
+        int getAllStars() const;                  // of the six rides together
+        int getPackedStars() const { return specialStars; }     // as saved
+
         void addEarnings(int amount);
         void spendEarnings(int amount);
         void updateUnlockedMission(int missionNumber);
@@ -49,6 +59,7 @@ namespace KUET {
         void setArmorUpgrade(int v);
         void setTurboUpgrade(int v);
         void setPaintIndex(int v);
+        void recordStars(SpecialRide ride, int stars);          // keeps the best
     };
 
     // An account server. The web version has one, so that an account works in every
@@ -98,6 +109,8 @@ namespace KUET {
         static OnlineAccounts* getOnlineAccounts() { return online; }
         static bool saveProgress(int extraEarnings, int highestMissionCompleted, int currentScore);
         static bool saveUpgrades();
+        // A finished special ride pays, but unlocks nothing and leaves the story score alone
+        static bool saveSpecialRide(SpecialRide ride, int stars, int fare);
         static void logout();
     };
 
@@ -167,11 +180,12 @@ namespace KUET {
 
     class DashboardScreen : public ScreenState {
     private:
-        enum Button { Mission1, Mission5 = Mission1 + 4, LogOut, Garage, CustomRide };
+        enum Button { Mission1, Mission5 = Mission1 + 4, LogOut, Garage, CustomRide, Specials };
         bool newAccount;
         int lockedChosen = 0;         // number of the locked mission just chosen, 0 = none
         float noticeTimer = 0.0f;
         float animTimer = 0.0f;
+        void drawSpecialTile(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size);
     public:
         explicit DashboardScreen(bool isNewAccount = false) : newAccount(isNewAccount) {}
         ScreenState* handleInput(const sf::Event& event) override;
@@ -180,9 +194,27 @@ namespace KUET {
         sf::Vector2f neededSize(sf::Vector2u window) const override;
     };
 
+    // The six special rides. They can be looked at from the start, and open together
+    // when the fifth story mission is done.
+    class SpecialScreen : public ScreenState {
+    private:
+        enum Button { Ride1, Ride6 = Ride1 + 5, Back };
+        float animTimer = 0.0f;
+        float noticeTimer = 0.0f;     // after choosing a locked ride
+        int chimes = 0;               // locks that have fallen off so far
+        // The locks fall off in front of a player who has not finished any of them yet
+        static bool isOpening();
+    public:
+        ScreenState* handleInput(const sf::Event& event) override;
+        ScreenState* update(float dt) override;
+        void render(sf::RenderTarget& target) override;
+        const char* name() const override { return "Special"; }
+        sf::Vector2f neededSize(sf::Vector2u window) const override;
+    };
+
     // The buttons on the panels over the game (pause, help, results). main.cpp
     // draws those panels, so it also asks which button was clicked.
-    enum class PanelButton { Pause, Resume, Dashboard, Help, Quit, CloseHelp, Next, Retry };
+    enum class PanelButton { Pause, Resume, Dashboard, Help, Quit, CloseHelp, Next, Retry, StartRide, Specials };
 
     class PlayingScreen : public ScreenState {
     private:
@@ -193,12 +225,16 @@ namespace KUET {
         float cPickupX = 0, cPickupY = 0, cDestX = 0, cDestY = 0;
         int cFare = 0;
         float cTime = 0;
+        std::optional<SpecialRide> special;
     public:
         PlayingScreen(int missionIdx = 0) : selectedMission(missionIdx) {}
         // Custom mission: selectedMission is sentinel -1 (no story mission index)
         PlayingScreen(float pX, float pY, float dX, float dY, int fare, float time)
             : selectedMission(-1), isCustom(true),
               cPickupX(pX), cPickupY(pY), cDestX(dX), cDestY(dY), cFare(fare), cTime(time) {}
+        // Special ride: no story mission index either
+        explicit PlayingScreen(SpecialRide ride) : selectedMission(-1), special(ride) {}
+        std::optional<SpecialRide> getSpecial() const { return special; }
         int getSelectedMission() const { return selectedMission; }
         bool isCustomMission() const { return isCustom; }
         float getCustomPickupX() const { return cPickupX; }

@@ -1,6 +1,7 @@
 #include "doctest.h"
 #include "TestUtil.h"
 #include "../include/Auth.h"
+#include "../include/SpecialMissions.h"
 
 #include <memory>
 
@@ -58,6 +59,33 @@ TEST_CASE_FIXTURE(MenuFixture, "the dashboard opens the garage and the mission b
     CHECK(dynamic_cast<UpgradeScreen*>(press(dashboard, Key::U).get()));
     CHECK(dynamic_cast<UpgradeScreen*>(press(dashboard, Key::G).get()));
     CHECK(dynamic_cast<CustomMissionScreen*>(press(dashboard, Key::C).get()));
+}
+
+TEST_CASE_FIXTURE(MenuFixture, "special rides open together, after the fifth mission") {
+    DashboardScreen dashboard;
+    auto page = press(dashboard, Key::S);
+    REQUIRE(dynamic_cast<SpecialScreen*>(page.get()));      // they can be looked at before
+    CHECK(std::string(page->name()) == "Special");
+    REQUIRE(AuthManager::saveProgress(0, 5, 0));             // four done
+    CHECK_FALSE(user().hasSpecials());
+    for (Key key : {Key::Num1, Key::Num6, Key::Numpad3}) press(*page, key, 1);
+    REQUIRE(AuthManager::saveProgress(0, 6, 0));             // the fifth
+    CHECK(user().hasSpecials());
+
+    const Key keys[] = {Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Numpad6};
+    for (int i = 0; i < SpecialRideCount; ++i) {
+        auto next = press(*page, keys[i]);
+        auto* ride = dynamic_cast<PlayingScreen*>(next.get());
+        REQUIRE(ride);
+        REQUIRE(ride->getSpecial());
+        CHECK(*ride->getSpecial() == (SpecialRide)i);
+        CHECK_FALSE(ride->isCustomMission());
+        CHECK(ride->getSelectedMission() == -1);             // no story mission
+    }
+    press(*page, Key::Num7, 1);
+    press(*page, Key::Num0, 1);
+    CHECK(dynamic_cast<DashboardScreen*>(press(*page, Key::Escape).get()));
+    CHECK_FALSE(PlayingScreen(2).getSpecial());
 }
 
 TEST_CASE_FIXTURE(MenuFixture, "garage upgrades cost more each level and stop at the last one") {
