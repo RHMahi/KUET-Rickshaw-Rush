@@ -15,6 +15,7 @@ The game itself is not changed: `src/` and `include/` are the same as on `main`,
 | `backend/Player.cpp` | Tells the page the username, for the leaderboard |
 | `include/` | Headers that GCC or SFML provide on the desktop but not here |
 | `index.html` | The page: loading screen, scaling, saving accounts, F12 downloads |
+| `theme.css`, `petals.svg`, `fringe.svg`, `fonts/` | Rickshaw-art colours, borders and letters, the same as in the game. `galada-lettering.woff2` holds only the letters of the painted Bangla words, so new words need a new subset. `share.jpg` is the picture shown when the link is shared |
 | `controller.js`, `controller.css` | On-screen controller for players without a keyboard, and the Pause button for those with one |
 | `bg music.mp3` | The game's music at 128 kbit/s, 10 MB instead of 24 |
 | `leaderboard.js`, `leaderboard.css` | Leaderboard button, list and messages |
@@ -44,7 +45,7 @@ Accounts and best times are kept per address: an account made on one doesn't sho
 ## Differences from the desktop game
 
 - Accounts and progress are stored in the player's own browser. They don't move between browsers or devices, and clearing site data deletes them. The login screen says so.
-- Menus use the whole browser window or phone screen and follow it when it is resized or turned. Missions are laid out for a window of at least 1900 x 1000 and scaled down to fit.
+- Menus use the whole browser window or phone screen and follow it when it is resized or turned. Missions are laid out for a window of at least 1900 x 1000 and scaled down to fit, with the HUD enlarged on small screens so it stays readable.
 - A tap works like a mouse click on every menu.
 - Music starts after the first key press or click, because browsers block sound before that. Sound pauses while the tab is hidden.
 - `F12` downloads the screenshot.
