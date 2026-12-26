@@ -113,6 +113,7 @@ public:
         IMission::Update(dt, p);
         
         playerRef = (Rickshaw*)p;
+        if (missionStatus == 3) return;   // keep the reason it failed
         
         if (missionCompleted) {
             completeMessageTimer += dt;
@@ -150,6 +151,17 @@ public:
     bool isPassengerDropped() const { return passengerDropped; }
     int getFareReward() const { return fareReward; }
     std::string getPassengerName() const { return passengerName; }
+    std::string getDestinationName() const { return destinationName; }
+
+    // Would this rule fail the ride if it ended now?
+    bool isBroken(const MissionRequirement& rule) const {
+        switch (rule.type) {
+            case RequirementType::NO_DAMAGE:  return damageTaken > 0;
+            case RequirementType::NO_BOOST:   return usedBoost;
+            case RequirementType::FUEL_LIMIT: return playerRef && playerRef->getFuelPercent() < rule.value;
+            default: return false;
+        }
+    }
     bool isMissionCompletedFlag() const { return missionCompleted; }
 };
 

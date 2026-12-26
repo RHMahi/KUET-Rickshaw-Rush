@@ -32,6 +32,8 @@ std::vector<CampusBuilding> buildCampusBuildings();
 std::vector<CampusRoad>     buildCampusRoads();
 std::vector<CampusPond>     buildCampusPonds();
 
+const sf::Vector2f CampusSize(2000.f, 1500.f);    // the whole map, in world units
+
 // Everything that stops the rickshaw: water, except under a road, and all buildings
 // but the gates, the library and the open plazas, which can be driven through
 std::vector<sf::FloatRect>  buildCampusWalls();
