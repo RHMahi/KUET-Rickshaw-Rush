@@ -4,6 +4,7 @@
 #include "Vehicle.h"
 #include "Campus.h"
 #include "RickshawModel.h"
+#include <array>
 #include <deque>
 #include <string>
 #include <vector>
@@ -40,6 +41,8 @@ namespace KUET {
         bool boosting;
         sf::Vector2f detour;        // the way around a corner it is stuck on
         float detourTime;
+        float tyreGrip;
+        bool hoodUp;
 
         // Animation
         RickshawPose pose;
@@ -94,17 +97,24 @@ namespace KUET {
         bool isBoosting() const { return boosting; }
         sf::Vector2f getVelocity() const { return velocity; }
 
-        void placeAt(float nx, float ny);   // parks it somewhere, standing still
+        // Parks it somewhere, standing still; side on, as if waiting for a passenger
+        void placeAt(float nx, float ny, float towards = 3.14159265f);
         void stop();
         bool pushOutOf(const sf::FloatRect& solid);
         void hitBump();                     // pothole or speed breaker under the wheels
+        void nudge(sf::Vector2f by);        // pushed aside by another rickshaw
+        // 1 on a dry road; less when it is wet, which means longer skids and braking
+        void setGrip(float share) { tyreGrip = share; }
 
         void setPassengerAboard(bool aboard) { pose.passenger = aboard; }
+        void keepHoodUp(bool up) { hoodUp = up; }     // over the passenger, in the rain
         void setTimeOfDay(int timeMode);
         sf::Vector2f getShake() const;      // camera shake after a hit
 
         // Ground covered by the wheels
         sf::FloatRect getBounds() const;
+        // Where the front wheel and the two rear wheels touch it
+        std::array<sf::Vector2f, 3> getWheels() const;
     };
 
 

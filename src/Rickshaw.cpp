@@ -57,15 +57,15 @@ void Rickshaw::Spring::follow(float target, float stiffness, float damping, floa
 
 Rickshaw::Rickshaw(float sx, float sy)
     : Vehicle(sx, sy), hasTurbo(false), pedalling(false), boosting(false),
-      shake(0.f), dustTimer(0.f) {
+      tyreGrip(1.f), hoodUp(false), shake(0.f), dustTimer(0.f) {
     placeAt(sx, sy);
     applyPaint(0);
 }
 
-void Rickshaw::placeAt(float nx, float ny) {
+void Rickshaw::placeAt(float nx, float ny, float towards) {
     x = nx;
     y = ny;
-    heading = kPi;      // side on, as if waiting for a passenger
+    heading = towards;
     stop();
     pitch = lean = lift = Spring{};
     shake = 0.f;
@@ -180,12 +180,12 @@ void Rickshaw::step(float dt, sf::Vector2f direction) {
         const float error = wrapAngle(steerToLane(direction) - heading);
         // Brake for a corner, then pick up speed on the way out
         const float target = topSpeed() * (1.f - 0.65f * smoothStep(0.45f, 1.7f, std::fabs(error)));
-        rollSpeed += (target - rollSpeed) * approach(target > rollSpeed ? 2.8f : 8.f, dt);
+        rollSpeed += (target - rollSpeed) * approach(target > rollSpeed ? 2.8f : 8.f * tyreGrip, dt);
         // The faster it goes, the wider the turn
         const float sharpest = std::clamp(rollSpeed / (16.f + 0.13f * rollSpeed), 3.6f, 5.5f);
         turnRate += (std::clamp(error * 6.f, -sharpest, sharpest) - turnRate) * approach(18.f, dt);
     } else {
-        rollSpeed = std::max(0.f, rollSpeed - (1.8f * rollSpeed + 60.f) * dt);
+        rollSpeed = std::max(0.f, rollSpeed - (1.8f * rollSpeed + 60.f) * tyreGrip * dt);
         turnRate -= turnRate * approach(10.f, dt);
     }
     heading = wrapAngle(heading + turnRate * dt);
@@ -193,7 +193,7 @@ void Rickshaw::step(float dt, sf::Vector2f direction) {
 
     // The wheels grip less on soft ground and at turbo speed, so it slides a little
     const sf::Vector2f forward(std::cos(heading), std::sin(heading));
-    const float grip = isOnRoad() && rollSpeed < 330.f ? 14.f : 7.f;
+    const float grip = (isOnRoad() && rollSpeed < 330.f ? 14.f : 7.f) * tyreGrip;
     velocity += (forward * rollSpeed - velocity) * approach(grip, dt);
     if (rollSpeed <= 0.f && velocity.length() < 2.f) velocity = {0.f, 0.f};
 
@@ -214,6 +214,12 @@ sf::FloatRect Rickshaw::getBounds() const {
     const sf::Vector2f half(std::fabs(c) * halfLength + std::fabs(s) * halfWidth,
                             std::fabs(s) * halfLength + std::fabs(c) * halfWidth);
     return sf::FloatRect(sf::Vector2f(x + c * ahead, y + s * ahead) - half, half * 2.f);
+}
+
+std::array<sf::Vector2f, 3> Rickshaw::getWheels() const {
+    const sf::Vector2f forward(std::cos(heading), std::sin(heading)), right(-forward.y, forward.x), at(x, y);
+    const sf::Vector2f axle = at - forward * 19.5f;
+    return {at + forward * (kAxleDistance - 19.5f), axle + right * 17.f, axle - right * 17.f};
 }
 
 bool Rickshaw::pushOutOf(const sf::FloatRect& solid) {
@@ -260,6 +266,11 @@ void Rickshaw::lookForDetour(sf::Vector2f along, float backward, float forward) 
     detourTime = 0.25f;
 }
 
+void Rickshaw::nudge(sf::Vector2f by) {
+    x = std::clamp(x + by.x, kMinX, kMaxX);
+    y = std::clamp(y + by.y, kMinY, kMaxY);
+}
+
 void Rickshaw::hitBump() {
     rollSpeed *= 0.6f;
     velocity *= 0.6f;
@@ -290,7 +301,7 @@ void Rickshaw::animate(float dt, float acceleration) {
 
     const float effort = !pedalling ? 0.f : boosting || hasTurbo ? 1.f : acceleration > 150.f ? 0.7f : 0.15f;
     pose.effort += (effort - pose.effort) * approach(6.f, dt);
-    pose.hoodFold += ((pose.passenger ? 1.f : 0.f) - pose.hoodFold) * approach(5.f, dt);
+    pose.hoodFold += ((pose.passenger && !hoodUp ? 1.f : 0.f) - pose.hoodFold) * approach(5.f, dt);
     shake = std::max(0.f, shake - 2.6f * dt);
 
     addDust(dt, acceleration);

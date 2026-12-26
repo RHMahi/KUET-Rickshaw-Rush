@@ -13,8 +13,8 @@ namespace KUET {
         virtual void update(float dt) = 0;
         virtual void draw(sf::RenderWindow& window) = 0;
 
-        virtual float getX() { return x; }
-        virtual float getY() { return y; }
+        virtual float getX() const { return x; }
+        virtual float getY() const { return y; }
         virtual ~GameObject() {}
     };
 }
