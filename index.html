@@ -5,38 +5,88 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KUET Rickshaw Rush</title>
 <meta name="description" content="Drive a rickshaw around the KUET campus: pick up passengers, beat the clock and upgrade your ride. Plays in the browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23070913'/%3E%3Cpath d='M6 15a9 9 0 0 1 14-6v7H6z' fill='%23f73698'/%3E%3Ccircle cx='10' cy='22' r='4' fill='none' stroke='%2300e5ff' stroke-width='2'/%3E%3Ccircle cx='24' cy='22' r='4' fill='none' stroke='%2300e5ff' stroke-width='2'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#800c1e">
+<meta property="og:title" content="KUET Rickshaw Rush">
+<meta property="og:description" content="Chalo mama! Drive a rickshaw around the KUET campus, right in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://kuet-rickshaw-rush.vercel.app/">
+<meta property="og:image" content="https://kuet-rickshaw-rush.vercel.app/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d6202c'/%3E%3Ccircle cx='16' cy='16' r='10.5' fill='%23082b3b' stroke='%23ffc82c' stroke-width='2.5'/%3E%3Cpath d='M16 6v20M6 16h20M9 9l14 14M9 23 23 9' stroke='%23fff3d6' stroke-width='1.4'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%23ffc82c'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/galada-lettering.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="controller.css">
 <link rel="stylesheet" href="leaderboard.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #070913; overflow: hidden; overscroll-behavior: none; }
-  body { display: grid; place-items: center; color: #f6e0fc; font: 16px/1.5 system-ui, sans-serif; }
+  html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden; overscroll-behavior: none; }
+  body { display: grid; place-items: center; color: var(--cream); font: 500 17px/1.45 var(--text); }
   canvas, #panel { grid-area: 1 / 1; }
   canvas { display: block; outline: none; touch-action: none; }
-  #panel { box-sizing: border-box; max-width: 30rem; padding: 1.5rem; text-align: center; z-index: 1; }
-  #panel[hidden], canvas[hidden], button[hidden] { display: none; }
+  #panel[hidden], canvas[hidden], button[hidden], .ride[hidden] { display: none; }
   canvas.at-top { align-self: start; }
-  #note { position: fixed; top: var(--picture-bottom); left: 10px; right: 10px; margin: 0; font-size: 13px; line-height: 26px; text-align: center; }
+  #note { position: fixed; top: var(--picture-bottom); left: 10px; right: 10px; margin: 0; color: var(--soft); font-size: 13.5px; line-height: 26px; text-align: center; }
   #note[hidden] { display: none; }
+  @media (max-width: 519px) { #note { padding-top: 5px; line-height: 17px; text-wrap: balance; } }
   /* Between the two halves of the on-screen keyboard */
   @media (orientation: landscape) { #controls.on ~ #note { left: calc(clamp(190px, 30vw, 300px) + 18px); right: calc(clamp(190px, 30vw, 300px) + 18px); font-size: 11.5px; line-height: 13px; } }
-  @media (orientation: portrait) { #controls.on ~ #note { right: 160px; font-size: 12px; line-height: 14px; padding-top: 7px; text-align: left; } }
-  h1 { margin: 0 0 .5rem; font-size: 1.6rem; letter-spacing: .02em; text-wrap: balance; }
-  p { margin: 0 0 1rem; color: #bec6de; }
-  progress { width: 100%; height: 6px; accent-color: #f73698; }
-  #panel button { padding: .7rem 1.6rem; border: 0; border-radius: 4px; background: #f73698; color: #190311; font: inherit; font-weight: 700; cursor: pointer; }
-  #panel button + button { margin: .75rem 0 0 .5rem; background: none; box-shadow: inset 0 0 0 1px #bec6de; color: #f6e0fc; }
-  #panel button:focus-visible { outline: 3px solid #00e5ff; outline-offset: 3px; }
+  @media (orientation: portrait) { #controls.on ~ #note { right: 160px; font-size: 12.5px; line-height: 14px; padding-top: 7px; text-align: left; } }
+
+  /* Before the game: a sunset like the game's own, with a rickshaw wheel rolling while it loads */
+  #panel {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    padding: 56px 14px 14px;
+    overflow: auto;
+    text-align: center;
+    background:
+      url(fringe.svg) top center / 184px 46px repeat-x,
+      repeating-conic-gradient(from -96.67deg at 50% 74%, rgb(255 200 44 / .2) 0 6.67deg, transparent 0 13.33deg),
+      radial-gradient(circle at 50% 74%, #ffc82c 0 9vmin, #ff9628 13vmin, rgb(238 104 44 / .5) 13.4vmin, transparent 45vmin),
+      linear-gradient(#102054, #741c62 45%, #ee682c 74%, #b4483e 74%, #093a54);
+  }
+  .lettering.logo { width: min(24rem, 84vw); height: auto; }
+  h1 { margin: .1rem 0 1.1rem; font: 400 clamp(1.35rem, 5vw, 1.75rem)/1.2 var(--title); text-shadow: 2px 3px 0 var(--night); }
+  #panel .plate { width: min(27rem, 100%); padding: 14px 18px 20px; }
+  #message { margin: 6px 0 16px; text-wrap: balance; }
+  .ride { position: relative; height: 74px; margin: 0 -18px 4px; overflow: hidden; }
+  .ride::after { content: ""; position: absolute; inset: auto 0 0; height: 16px; background: linear-gradient(90deg, var(--yellow) 50%, transparent 0) 0 60% / 44px 3px repeat-x #343c48; border-top: 3px solid #c4a062; animation: road .7s linear infinite; }
+  .ride svg { position: relative; width: 58px; height: 58px; animation: roll 1.45s linear infinite; }
+  @keyframes roll { to { rotate: 360deg; } }
+  @keyframes road { to { background-position-x: -44px; } }
+  @media (prefers-reduced-motion: reduce) { .ride svg { animation-duration: 12s; } .ride::after { animation: none; } }
+  #panel .enamel { margin: 0 5px 12px; }
+  /* A phone held sideways: the name goes beside the plate */
+  @media (max-height: 420px) and (min-width: 600px) {
+    #panel { grid-template-columns: auto minmax(0, 25rem); column-gap: 28px; place-items: center; }
+    .lettering.logo { width: 17rem; align-self: end; }
+    h1 { align-self: start; margin: 0; }
+    #panel .plate { grid-area: 1 / 2 / 3; }
+  }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0" hidden></canvas>
 <main id="panel" aria-live="polite">
+  <svg class="lettering logo" viewBox="0 0 420 108" role="img" aria-label="কুয়েট রিকশা রাশ" font-size="76" text-anchor="middle">
+    <text x="213" y="80">কুয়েট রিকশা রাশ</text><text x="210" y="75">কুয়েট রিকশা রাশ</text>
+  </svg>
   <h1>KUET Rickshaw Rush</h1>
-  <p id="message">Loading the campus…</p>
-  <progress id="progress" aria-label="Loading"></progress>
-  <button id="action" type="button" hidden></button>
-  <button id="other" type="button" hidden></button>
+  <div class="plate">
+    <p id="message">Getting your rickshaw ready…</p>
+    <div class="ride" id="progress" role="progressbar" aria-label="Loading">
+      <svg viewBox="-34 -34 68 68" fill="none" aria-hidden="true">
+        <circle r="30" stroke="#1b2128" stroke-width="7"/><circle r="26" stroke="#fff3d6" stroke-width="1.6"/>
+        <path d="M0-26V26M-26 0H26M-18.4-18.4 18.4 18.4M-18.4 18.4 18.4-18.4M-10-24 10 24M10-24-10 24M-24-10 24 10M-24 10 24-10" stroke="#cfd8dc" stroke-width="1.3"/>
+        <circle r="7" fill="#d6202c" stroke="#ffc82c" stroke-width="2.5"/>
+      </svg>
+    </div>
+    <button id="action" class="enamel" type="button" hidden></button>
+    <button id="other" class="enamel plain" type="button" hidden></button>
+  </div>
 </main>
 <script src="controller.js"></script>
 <script src="leaderboard.js"></script>
@@ -59,7 +109,7 @@
     canvas.hidden = note.hidden = true;
     Controller.hide();
     panel.hidden = false;
-    if (buttonLabel) button.focus();
+    if (buttonLabel && !touchOnly) button.focus();
   }
 
   // ---- Size of the game's window ----
@@ -81,7 +131,7 @@
   // Menus fit themselves to any window, so they get all the room there is
   function menuView() {
     const width = Math.max(innerWidth, 1);
-    const below = Controller.heightBelow() + (note.hidden || Controller.heightBelow() ? 0 : 26);
+    const below = Controller.heightBelow() + (note.hidden || Controller.heightBelow() ? 0 : innerWidth < 520 ? 44 : 26);
     const height = Math.max(innerHeight - below, 1);
     const shrink = Math.max(1, width / 2560, height / 1600);
     return {
@@ -92,6 +142,13 @@
   }
 
   let startView = null;
+  let hasKeyboard = !touchOnly;
+
+  // Missions shown small on a phone get larger panels, so they stay readable
+  function hudZoom() {
+    const shown = parseFloat(canvas.style.width) / Module.gameView.width || 1;
+    return Math.min(2.1, Math.max(1, 0.68 / shown));
+  }
 
   // The game resizes its window before the next frame, then calls placeCanvas
   function fitGame() {
@@ -160,6 +217,8 @@
     canvas,
     noInitialRun: true,
     placeCanvas,
+    hudZoom,
+    showKeys: () => hasKeyboard && !Controller.on, // buttons name their keys for keyboard players
     print(text) {
       console.log(text);
       Controller.onGameLog(text);
@@ -181,6 +240,8 @@
 
       Module.gameView = startView = missionView();
       canvas.addEventListener('pointerdown', () => canvas.focus());
+      // A tap ends in a click, which must not land on a page button that has just appeared there
+      canvas.addEventListener('touchend', (e) => e.preventDefault());
       panel.hidden = true;
       canvas.hidden = false;
       Controller.show();
@@ -209,14 +270,15 @@
   }
 
   function startOnTouch(withController) {
+    hasKeyboard = !withController;
     Controller.setOn(withController);
     if (withController) {
       // Full screen and sideways where the browser allows it (iPhones don't)
       document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
-        .then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+        .then(() => window.screen.orientation?.lock?.('landscape')).catch(() => {});
     }
     for (const id of ['action', 'other']) document.getElementById(id).hidden = true;
-    document.getElementById('message').textContent = 'Loading the campus…';
+    document.getElementById('message').textContent = 'Getting your rickshaw ready…';
     document.getElementById('progress').hidden = false;
     loadGame();
   }

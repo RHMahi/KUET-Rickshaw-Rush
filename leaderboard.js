@@ -71,10 +71,12 @@ const Leaderboard = (() => {
 
   const dialog = document.createElement('dialog');
   dialog.id = 'leaderboard';
+  dialog.className = 'plate';
   dialog.setAttribute('aria-labelledby', 'leaderboard-title');
   dialog.innerHTML = `
     <header>
       <h2 id="leaderboard-title">Leaderboard</h2>
+      <svg class="lettering" viewBox="0 0 150 50" aria-hidden="true" font-size="33"><text x="7" y="37">সেরা চালক</text><text x="5" y="34">সেরা চালক</text></svg>
       <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       <p>Average of your best time in all 5 missions. The lowest average is first.</p>
     </header>
@@ -84,7 +86,7 @@ const Leaderboard = (() => {
         <tbody></tbody>
       </table>
       <p class="status" role="status"></p>
-      <button type="button" class="retry" hidden>Try again</button>
+      <button type="button" class="enamel retry" hidden>Try again</button>
     </div>
     <footer>
       <ol></ol>
@@ -108,8 +110,15 @@ const Leaderboard = (() => {
       td.textContent = text; // names come from other players: never as HTML
       tr.append(td);
     }
+    if (row.rank <= 3) {
+      const flower = document.createElement('span');
+      flower.className = 'flower';
+      flower.textContent = row.rank;
+      tr.firstChild.replaceChildren(flower);
+    }
     if (isYou) {
       const tag = document.createElement('span');
+      tag.className = 'tag';
       tag.textContent = 'You';
       tr.children[1].append(' ', tag);
     }

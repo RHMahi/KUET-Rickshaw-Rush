@@ -1,18 +1,14 @@
-/* On-screen controller. Colours follow the game's own neon panels. */
+/* On-screen controller, painted like the game's own panels (colours: theme.css). */
 #controls {
-  --ink: #f6e0fc;
-  --cyan: #00e5ff;
-  --pink: #f73698;
-  --amber: #f29a5c;
-  --glass: rgb(9 13 28 / .62);
+  --glass: rgb(8 43 59 / .74);
   --edge: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
   --floor: max(10px, env(safe-area-inset-bottom));
   position: fixed;
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  color: var(--ink);
-  font: 600 14px/1.1 system-ui, sans-serif;
+  color: var(--cream);
+  font: 700 14px/1.1 var(--text);
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -24,8 +20,8 @@
   box-sizing: border-box;
   min-width: 0;
   padding: 0 .3rem;
-  border: 1px solid rgb(0 229 255 / .38);
-  border-radius: 5px;
+  border: 2px solid rgb(124 206 214 / .5);
+  border-radius: 10px;
   background: var(--glass);
   color: inherit;
   font: inherit;
@@ -33,8 +29,8 @@
   pointer-events: auto;
   touch-action: none;
 }
-:where(#controls) .key.key.down.down { background: var(--cyan); border-color: var(--cyan); color: #04121a; }
-:where(#controls) .key:focus-visible { outline: 3px solid var(--cyan); outline-offset: 2px; }
+:where(#controls) .key.key.down.down { background: var(--yellow); border-color: var(--yellow); color: var(--night); }
+:where(#controls) .key:focus-visible { outline: 3px solid var(--cream); outline-offset: 2px; }
 
 /* Top bar: always there, so the controller can be switched on at any time */
 .controls-bar {
@@ -44,13 +40,17 @@
   display: flex;
   gap: 6px;
 }
-.controls-bar .key { display: flex; align-items: center; gap: .45rem; height: 40px; padding: 0 .75rem; }
+.controls-bar .key { display: flex; align-items: center; gap: .45rem; height: 40px; padding: 0 .8rem; border-color: var(--yellow); background: linear-gradient(rgb(30 116 138 / .92), rgb(16 82 104 / .92)); }
+.controls-bar .key:hover { filter: brightness(1.15); }
 .controls-bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-#controls-pause { border-color: var(--pink); }
+.controls-bar #controls-pause { background: linear-gradient(#ee3438, #be1428); }
 #controls-pause svg { stroke-width: 3.2; }
-#controls:not(.on) .controls-bar .key { opacity: .72; }
-#controls:not(.on) .controls-bar .key:is(:hover, :focus-visible) { opacity: 1; }
-#controls.on #controls-toggle { border-color: var(--cyan); color: var(--cyan); }
+/* Small screens: the pictures alone, so the menus' own headings stay in view */
+@media (max-width: 1000px), (max-height: 480px) {
+  .controls-bar :is(#controls-toggle, #controls-pause, #leaderboard-open) { justify-content: center; width: 46px; padding: 0; }
+  .controls-bar :is(#controls-toggle, #controls-pause, #leaderboard-open) span { display: none; }
+}
+#controls.on #controls-toggle { background: var(--yellow); color: var(--night); }
 
 /* Driving */
 .stick {
@@ -70,11 +70,14 @@
   height: 148px;
   overflow: visible;
 }
-.stick .base { fill: var(--glass); stroke: rgb(0 229 255 / .38); }
-.stick .arrow { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
-.stick .wheel { fill: none; stroke: var(--cyan); stroke-width: 2; }
-.stick .wheel .tyre { fill: rgb(9 13 28 / .8); stroke-width: 5; }
-.stick .wheel .hub { fill: var(--pink); stroke: none; }
+.stick .base { fill: var(--glass); stroke: var(--yellow); stroke-width: 1.5; }
+.stick .rim { fill: none; stroke: var(--red); stroke-width: 9; }
+.stick .dots { fill: none; stroke: var(--yellow); stroke-width: 3.4; stroke-linecap: round; stroke-dasharray: 0 10.17; }
+.stick .arrow { fill: none; stroke: var(--cream); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+.stick .wheel { fill: none; stroke: #cfd8dc; stroke-width: 1.6; }
+.stick .wheel .tyre { fill: rgb(7 26 41 / .85); stroke: #1b2128; stroke-width: 6; }
+.stick .wheel .chrome { stroke: var(--cream); }
+.stick .wheel .hub { fill: var(--red); stroke: var(--yellow); stroke-width: 2.5; }
 
 .actions {
   position: absolute;
@@ -87,10 +90,10 @@
 }
 .actions .key { grid-column: span 2; height: 46px; padding: 0; }
 .actions .key:is(.wide, .next-step) { grid-column: span 3; }
-.actions .key.big { grid-column: span 3; height: 92px; border-width: 2px; font-size: 17px; }
-.actions .boost { border-color: var(--pink); color: #ff9acb; }
-.actions .key.boost.down.down { background: var(--pink); border-color: var(--pink); }
-.actions .key.next-step:not(.down) { background: var(--amber); border-color: var(--amber); color: #1d0e03; }
+.actions .key.big { grid-column: span 3; height: 92px; border: 2px solid var(--yellow); border-radius: 16px; background: linear-gradient(rgb(30 116 138 / .88), rgb(16 82 104 / .88)); font: 400 18px/1.1 var(--title); }
+.actions .key.big.boost { background: linear-gradient(rgb(238 52 56 / .88), rgb(190 20 40 / .88)); }
+.actions .key.big.down.down { background: var(--yellow); color: var(--night); }
+.actions .key.next-step:not(.down) { background: var(--yellow); border-color: var(--yellow); color: var(--night); }
 
 /* Typing: two halves in the corners leave the middle of the menus in view */
 .half {
@@ -104,12 +107,12 @@
 }
 .half:first-child { left: var(--edge); }
 .half:last-child { right: var(--edge); }
-.half .key { padding: 0; background: rgb(9 13 28 / .5); font-size: 16px; }
+.half .key { padding: 0; background: rgb(8 43 59 / .66); font-size: 16px; }
 .half .key.word { font-size: 12px; }
 .half .tab, .half .space { grid-column: span 2; }
 .half .tab { white-space: nowrap; }
-.half .enter:not(.down) { border-color: var(--pink); color: #ff9acb; }
-.half .shift.active { background: var(--ink); color: #1a1024; }
+.half .enter:not(.down) { border-color: var(--yellow); background: #be1428; }
+.half .shift.active { background: var(--cream); color: var(--night); }
 
 .turn-hint { display: none; }
 
@@ -123,8 +126,8 @@
     left: var(--edge);
     right: var(--edge);
     margin: 0;
-    color: #bec6de;
-    font-weight: 400;
+    color: var(--soft);
+    font-weight: 500;
     text-align: center;
   }
   /* Next to the buttons in the menus; the login has its own note there */
