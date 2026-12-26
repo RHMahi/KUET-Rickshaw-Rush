@@ -113,6 +113,7 @@ public:
         IMission::Update(dt, p);
         
         playerRef = (Rickshaw*)p;
+        if (missionStatus == 3) return;   // keep the reason it failed
         
         if (missionCompleted) {
             completeMessageTimer += dt;

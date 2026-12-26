@@ -52,6 +52,7 @@ TEST_CASE("timer only runs after pickup, and running out fails the mission") {
     CHECK(m.getTimeLeft() == doctest::Approx(40.f));
     m.Update(41.f, &r);
     CHECK(m.getStatus() == 3);
+    CHECK(m.getDialogue() == "Time's up! Mission Failed!");   // shown on the result panel
 }
 
 TEST_CASE("arriving within 100 px completes the mission, then status 2 after 3 s") {
