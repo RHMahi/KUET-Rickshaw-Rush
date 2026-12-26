@@ -63,11 +63,10 @@ $(PAGE:%=$(DIST)/%): $(DIST)/%: %
 	@mkdir -p $(DIST)
 	cp $< $@
 
-$(DIST)/assets/bg\ music.mp3: ../assets/bg\ music.mp3
+# Smaller copy of the game's music (128 kbit/s): 10 MB to download instead of 24
+$(DIST)/assets/bg\ music.mp3: bg\ music.mp3
 	@mkdir -p $(DIST)/assets
 	cp "$<" "$@"
-
-$(BUILD)/game/SoundManager.o: CXXFLAGS += -include include/ConstexprRound.hpp
 
 $(BUILD)/game/%.o: ../src/%.cpp | $(SFML) $(SODIUM)
 	@mkdir -p $(dir $@)
