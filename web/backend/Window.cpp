@@ -2,6 +2,7 @@
 // sf::Cursor on an HTML canvas. Key presses, clicks and taps arrive as browser
 // events and are queued until the game polls them.
 #include "Renderer.hpp"
+#include "Ui.h"
 
 #include <SFML/Graphics/Image.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
@@ -32,6 +33,8 @@
 EM_JS(int, web_view_width, (), { return Module.gameView.width; });
 EM_JS(int, web_view_height, (), { return Module.gameView.height; });
 EM_JS(double, web_view_ratio, (), { return Module.gameView.ratio; });
+EM_JS(double, web_hud_zoom, (), { return Module.hudZoom(); });
+EM_JS(int, web_show_keys, (), { return Module.showKeys(); });
 EM_JS(void, web_place_canvas, (), { Module.placeCanvas(); });
 
 EM_JS(void, web_set_cursor, (int hand), { Module.canvas.style.cursor = hand ? 'pointer' : 'default'; });
@@ -195,6 +198,7 @@ void sizeCanvas(sf::Vector2u windowSize)
 {
     const auto ratio = static_cast<float>(web_view_ratio());
     web::setPixelRatio(ratio);
+    KUET::Ui::pixelRatio = ratio;   // sharp letters on dense screens
     emscripten_set_canvas_element_size("#canvas", static_cast<int>(std::lround(windowSize.x * ratio)),
                                        static_cast<int>(std::lround(windowSize.y * ratio)));
     web_place_canvas();
@@ -316,6 +320,7 @@ void Window::display()
     web::flush();
     tapped.fill(false);
     web_wait_frame(m_frameTimeLimit.asSeconds() * 1000.0);
+    KUET::Ui::showKeys = web_show_keys() != 0;
 
     const Vector2u size(static_cast<unsigned int>(web_view_width()), static_cast<unsigned int>(web_view_height()));
     if (size != getSize() || static_cast<float>(web_view_ratio()) != web::pixelRatio())

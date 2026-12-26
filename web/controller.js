@@ -26,10 +26,12 @@ const Controller = (() => {
       <div class="stick" aria-label="Steer">
         <svg viewBox="-74 -74 148 148" aria-hidden="true">
           <circle class="base" r="73"/>
-          <path class="arrow" d="M-7-57 0-64 7-57M-7 57 0 64 7 57M-57-7-64 0-57 7M57-7 64 0 57 7"/>
+          <circle class="rim" r="68"/><circle class="dots" r="68"/>
+          <path class="arrow" d="M-7-47 0-54 7-47M-7 47 0 54 7 47M-47-7-54 0-47 7M47-7 54 0 47 7"/>
           <g class="wheel">
             <circle class="tyre" r="33"/>
-            <path d="M0-31V31M-31 0H31M-22-22 22 22M-22 22 22-22"/>
+            <circle class="chrome" r="29"/>
+            <path d="M0-29V29M-29 0H29M-20.5-20.5 20.5 20.5M-20.5 20.5 20.5-20.5M-11-27 11 27M11-27-11 27M-27-11 27 11M-27 11 27-11"/>
             <circle class="hub" r="7"/>
           </g>
         </svg>

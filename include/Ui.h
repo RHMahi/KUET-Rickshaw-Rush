@@ -1,26 +1,15 @@
 #ifndef UI_H
 #define UI_H
 
+#include "RickshawArt.h"
 #include <SFML/Graphics.hpp>
 #include <string>
 #include <vector>
 
 namespace KUET {
 
-    // Neon cyberpunk palette (matches background.png night-scene colors)
-    namespace UIPalette {
-        const sf::Color DeepBg   (13, 35, 47);   // deep teal
-        const sf::Color Deepest  (7, 9, 19);     // near black indigo
-        const sf::Color NeonPink (247, 54, 152);
-        const sf::Color NeonPink2(243, 55, 241);
-        const sf::Color NeonCyan (48, 144, 199);
-        const sf::Color NeonCyan2(0, 229, 255);
-        const sf::Color NeonGold (233, 150, 104);
-        const sf::Color TextMain (246, 224, 252);
-        const sf::Color TextSub  (190, 198, 222);
-    }
-
-    // Neon panels, inputs and buttons shared by the menu screens
+    // The look and the mouse handling shared by all menus and panels: painted
+    // plates, enamel buttons and hand lettering, like the back of a rickshaw
     namespace Ui {
 
         // ---- Mouse ----
@@ -59,33 +48,62 @@ namespace KUET {
 
         // ---- Layout ----
 
-        // A view for a menu that needs at least this much room. Large windows show
-        // the menu at its normal size; smaller ones shrink it until all of it fits.
+        // A view for a menu that needs at least this much room. Smaller windows
+        // shrink the menu until all of it fits; very large ones enlarge it.
         sf::View fitView(sf::Vector2u window, sf::Vector2f needed);
+        // The same for a panel over a mission, enlarged `zoom` times where it fits
+        sf::View zoomView(sf::Vector2f window, sf::Vector2f needed, float zoom);
 
-        // ---- Drawing ----
+        // ---- Text ----
 
-        void drawBackground(sf::RenderWindow& window, float anim = 0.f);
-        void drawAnimatedNeonBackground(sf::RenderWindow& window, float anim, bool moving);
-        void drawNeonPanel(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                           sf::Color glowColor);
-        void drawNeonInput(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                           bool focused, const std::string& label, const sf::Font& font);
-        void drawNeonButton(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                            const std::string& text, const sf::Font& font, sf::Color base, float anim = 0.f,
-                            bool hover = false, bool pressed = false);
-        // Draws a button and makes it clickable
-        void button(sf::RenderWindow& window, Hotspots& spots, int id, const sf::Vector2f& pos,
-                    const sf::Vector2f& size, const std::string& text, const sf::Font& font,
-                    sf::Color base, float anim = 0.f);
-        // Draws a line of text centred on (x, y) and returns the area it covers
-        sf::FloatRect drawCentered(sf::RenderWindow& window, const sf::Font& font, const std::string& text,
-                                   unsigned int size, sf::Color color, float x, float y, bool bold = false);
-        // Small rounded label with a coloured dot; returns the area it covers
-        sf::FloatRect drawStatusPill(sf::RenderWindow& window, const sf::Font& font, const std::string& text,
-                                     sf::Color color, float x, float y, bool centered);
-        void drawNeonCard(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                          sf::Color accent);
+        enum class Face { Text, Bold, Title };
+        enum class Align { Left, Centre, Right };
+        // Painted Bangla words. RickshawLettering.ttf holds one picture for each,
+        // in this order (see tools/make_lettering.py).
+        enum class Phrase { Logo, Blessing, LetsGo, Garage, OwnRoute, ShortStop, WellDone, OhNo, HowToDrive };
+
+        // Reads the menu fonts. Where one is missing, `spare` takes its place and
+        // the Bangla words are left out.
+        void loadFonts(const sf::Font& spare);
+
+        extern float pixelRatio;    // screen pixels per window pixel, above 1 on phones in the web version
+        extern bool showKeys;       // name the key on each button? Pointless on a phone
+
+        // Draws one line; y is the middle of its capitals. Returns the area it covers.
+        sf::FloatRect text(sf::RenderTarget& target, Face face, const sf::String& words, float size, sf::Color color,
+                           sf::Vector2f at, Align align = Align::Left);
+        float textWidth(const sf::RenderTarget& target, Face face, const sf::String& words, float size);
+        // A sign painter's title: raised letters with a dark edge
+        sf::FloatRect title(sf::RenderTarget& target, const sf::String& words, float size, sf::Vector2f at,
+                            Align align = Align::Centre, sf::Color color = Enamel::Yellow);
+        // A Bangla phrase, `height` tall, its middle at `centre`; returns the area it covers
+        sf::FloatRect lettering(sf::RenderTarget& target, Phrase phrase, float height, sf::Vector2f centre,
+                                Align align = Align::Centre);
+
+        // ---- Parts ----
+
+        enum class Style { Primary, Plain, Danger, Off };   // Off: can't do anything yet
+
+        // Draws a button and makes it clickable; `key` is shown as a hint
+        void button(sf::RenderTarget& target, Hotspots& spots, int id, sf::Vector2f pos, sf::Vector2f size,
+                    const std::string& label, Style style, const std::string& key = "");
+        // The enamel under a button, for buttons with a drawing on them.
+        // Returns how far down it is pressed.
+        float buttonFace(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, Style style,
+                         bool hover = false, bool pressed = false);
+        void input(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, bool focused, const std::string& label);
+        // A darker, framed area on a plate
+        void inset(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, sf::Color frame);
+        // Rounded label with a coloured dot
+        sf::FloatRect pill(sf::RenderTarget& target, const std::string& words, sf::Color color, sf::Vector2f at,
+                           Align align);
+        // Icon with a value next to it; returns the area it covers
+        sf::FloatRect fact(sf::RenderTarget& target, Art::Icon icon, const std::string& words, float size,
+                           sf::Color iconColor, sf::Color textColor, sf::Vector2f at, Align align = Align::Left,
+                           Face face = Face::Bold);
+        void bar(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, float fraction, sf::Color color);
+        // Darkens the game behind a panel
+        void veil(sf::RenderTarget& target, float strength);
     }
 
 }

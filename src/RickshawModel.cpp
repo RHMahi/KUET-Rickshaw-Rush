@@ -454,6 +454,21 @@ void addBeam(sf::VertexArray& out, const Sculptor& s, const RickshawPose& pose) 
 
 }
 
+void RickshawPose::paint(int index) {
+    struct Paint { sf::Color body, hood, trim; };
+    static const Paint paints[] = {
+        {{255, 215, 0}, {100, 150, 200}, {200, 150, 50}},       // Classic Yellow
+        {{60, 160, 255}, {200, 230, 250}, {40, 90, 160}},       // Crystal Blue
+        {{235, 60, 60}, {255, 230, 190}, {150, 30, 30}},        // Racing Red
+        {{233, 150, 104}, {255, 255, 200}, {190, 110, 60}},     // Royal Gold
+        {{70, 70, 90}, {150, 160, 190}, {45, 45, 60}},          // Night Shadow
+    };
+    const Paint& chosen = paints[index >= 0 && index < 5 ? index : 4];
+    body = chosen.body;
+    hood = chosen.hood;
+    trim = chosen.trim;
+}
+
 void drawRickshaw(sf::RenderTarget& target, const RickshawPose& pose) {
     Sculptor s(pose);
     sf::VertexArray out(sf::PrimitiveType::Triangles);

@@ -1,59 +1,14 @@
 #include "../include/Ui.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <cstdint>
-#include <cstdlib>
-#include <vector>
+#include <iostream>
 
 namespace KUET {
 namespace Ui {
 
-    namespace {
-        // Created on first use: an sf::Texture needs an OpenGL context, which
-        // does not exist yet while global objects are being constructed.
-        sf::Texture& globalBgTex() {
-            static sf::Texture tex;
-            return tex;
-        }
-        bool isGlobalBgLoaded = false;
-        bool hasTriedLoadingBg = false;
-
-        struct Particle {
-            float x, y, radius, speedX, speedY, phase;
-            sf::Color color;
-        };
-
-        std::vector<Particle> particles;
-        bool particlesInit = false;
-
-        void initParticles(float w, float h) {
-            if (particlesInit) return;
-            std::srand(1337);
-            for (int i = 0; i < 60; ++i) {
-                Particle p;
-                p.x = (float)(std::rand() % (int)w);
-                p.y = (float)(std::rand() % (int)h);
-                p.radius = 1.0f + (float)(std::rand() % 30) / 20.f;
-                p.speedX = ((float)(std::rand() % 200) / 100.f - 1.f) * 20.f;
-                p.speedY = ((float)(std::rand() % 200) / 100.f - 1.f) * 20.f;
-                p.phase = (float)(std::rand() % 628) / 100.f;
-                int c = std::rand() % 4;
-                if (c == 0) p.color = UIPalette::NeonPink;
-                else if (c == 1) p.color = UIPalette::NeonCyan2;
-                else if (c == 2) p.color = UIPalette::NeonCyan;
-                else p.color = UIPalette::NeonGold;
-                particles.push_back(p);
-            }
-            particlesInit = true;
-        }
-
-        sf::Color brighten(sf::Color c, int amount) {
-            auto channel = [amount](std::uint8_t v) {
-                return (std::uint8_t)std::clamp((int)v + amount, 0, 255);
-            };
-            return sf::Color(channel(c.r), channel(c.g), channel(c.b), c.a);
-        }
-    }
+    float pixelRatio = 1.f;
+    bool showKeys = true;
 
     // ===================== Mouse =====================
 
@@ -110,263 +65,238 @@ namespace Ui {
 
     sf::View fitView(sf::Vector2u window, sf::Vector2f needed) {
         const sf::Vector2f size(std::max(1u, window.x), std::max(1u, window.y));
-        const float scale = std::max({1.f, needed.x / size.x, needed.y / size.y});
-        // Whole numbers keep lines and text sharp in windows that need no scaling
+        const float fits = std::max(needed.x / size.x, needed.y / size.y);
+        // Menus fill at least four fifths of a very large window
+        const float scale = fits < 0.8f ? fits / 0.8f : std::max(1.f, fits);
+        // Whole numbers keep lines sharp in windows that need no scaling
         const sf::Vector2f shown(std::round(size.x * scale), std::round(size.y * scale));
         return sf::View(sf::FloatRect(sf::Vector2f(0.f, 0.f), shown));
     }
 
-    // ===================== Drawing =====================
+    sf::View zoomView(sf::Vector2f window, sf::Vector2f needed, float zoom) {
+        zoom = std::min({zoom, window.x / needed.x, window.y / needed.y});
+        return sf::View(sf::FloatRect(sf::Vector2f(0.f, 0.f), window / zoom));
+    }
 
-    void drawAnimatedNeonBackground(sf::RenderWindow& window, float anim, bool moving) {
-        const sf::Vector2f ws = window.getView().getSize();
-        const float w = ws.x, h = ws.y;
+    // ===================== Text =====================
 
-        // 1. Translucent base so the photo backdrop (background.png) shows through,
-        //    but a darkened neon tint keeps UI panels readable when no photo is present.
-        sf::RectangleShape base(sf::Vector2f(w, h));
-        base.setFillColor(sf::Color(7, 9, 19, isGlobalBgLoaded ? 120 : 235));
-        window.draw(base);
+    namespace {
+        // Created on first use: fonts must not outlive or predate SFML's own globals
+        std::array<sf::Font, 4>& fonts() {
+            static std::array<sf::Font, 4> all;     // Text, Bold, Title and the Bangla lettering
+            return all;
+        }
+        bool hasLettering = false;
 
-        // 2. Radial-ish glow blobs for a city-light feel
-        auto drawGlow = [&](float gx, float gy, float gr, sf::Color col) {
-            sf::CircleShape c(gr);
-            c.setPosition(sf::Vector2f(gx - gr, gy - gr));
-            c.setFillColor(sf::Color(col.r, col.g, col.b, 60));
-            window.draw(c);
-            sf::CircleShape c2(gr * 0.5f);
-            c2.setPosition(sf::Vector2f(gx - gr * 0.5f, gy - gr * 0.5f));
-            c2.setFillColor(sf::Color(col.r, col.g, col.b, 90));
-            window.draw(c2);
+        // Screen pixels per unit of the current view: text is drawn at this
+        // resolution, so it stays sharp when a menu is scaled
+        float sharpness(const sf::RenderTarget& target) {
+            return std::max(0.1f, target.getSize().y / target.getView().getSize().y * pixelRatio);
+        }
+
+        unsigned int pixelsFor(const sf::RenderTarget& target, float size) {
+            return std::max(1u, (unsigned int)std::lround(size * sharpness(target)));
+        }
+
+        // Height of the capitals, to centre lines on them
+        float capitals(const sf::Font& font, unsigned int size) {
+            return -font.getGlyph(U'H', size, false).bounds.position.y;
+        }
+
+        struct Outline { float width = 0.f; sf::Color color; };
+
+        sf::FloatRect write(sf::RenderTarget& target, const sf::Font& font, const sf::String& words, float size,
+                            sf::Color color, sf::Vector2f at, Align align, Outline outline = {}) {
+            const float sharp = sharpness(target);
+            const unsigned int pixels = pixelsFor(target, size);
+            sf::Text line(font, words, pixels);
+            line.setFillColor(color);
+            const float width = line.getLocalBounds().size.x;
+            const float height = capitals(font, pixels);
+            if (outline.width > 0.f) {
+                line.setOutlineThickness(outline.width * sharp);
+                line.setOutlineColor(outline.color);
+            }
+            line.setOrigin({align == Align::Left ? 0.f : align == Align::Centre ? std::round(width / 2.f) : width,
+                            std::round(pixels - height / 2.f)});
+            const float scale = size / pixels;
+            line.setScale({scale, scale});
+            // On whole pixels
+            line.setPosition({std::round(at.x * sharp) / sharp, std::round(at.y * sharp) / sharp});
+            target.draw(line);
+            const float left = align == Align::Left ? 0.f : align == Align::Centre ? width / 2.f : width;
+            return {{at.x - left * scale, at.y - height * scale / 2.f}, {width * scale, height * scale}};
+        }
+    }
+
+    void loadFonts(const sf::Font& spare) {
+        const char* files[] = {"HindSiliguri-Medium.ttf", "HindSiliguri-Bold.ttf", "Shrikhand-Regular.ttf", "RickshawLettering.ttf"};
+        for (std::size_t i = 0; i < fonts().size(); ++i) {
+            const bool loaded = fonts()[i].openFromFile(std::string("assets/fonts/") + files[i]);
+            if (!loaded) {
+                std::cerr << "[WARN] Menu font missing: assets/fonts/" << files[i] << "\n";
+                fonts()[i] = spare;
+            }
+            if (i == 3) hasLettering = loaded;
+        }
+    }
+
+    sf::FloatRect text(sf::RenderTarget& target, Face face, const sf::String& words, float size, sf::Color color,
+                       sf::Vector2f at, Align align) {
+        return write(target, fonts()[(int)face], words, size, color, at, align);
+    }
+
+    float textWidth(const sf::RenderTarget& target, Face face, const sf::String& words, float size) {
+        const unsigned int pixels = pixelsFor(target, size);     // letters are a little wider at small sizes
+        return sf::Text(fonts()[(int)face], words, pixels).getLocalBounds().size.x * size / pixels;
+    }
+
+    sf::FloatRect title(sf::RenderTarget& target, const sf::String& words, float size, sf::Vector2f at, Align align,
+                        sf::Color color) {
+        const sf::Font& font = fonts()[(int)Face::Title];
+        write(target, font, words, size, Enamel::Night, at + sf::Vector2f(size * 0.05f, size * 0.09f), align,
+              {size * 0.05f, Enamel::Night});
+        return write(target, font, words, size, color, at, align);
+    }
+
+    sf::FloatRect lettering(sf::RenderTarget& target, Phrase phrase, float height, sf::Vector2f centre, Align align) {
+        if (!hasLettering) return {centre, {0.f, 0.f}};
+        const sf::Font& font = fonts()[3];
+        const float sharp = sharpness(target);
+        const sf::String words((char32_t)(U'\uE000' + (int)phrase));
+        const sf::FloatRect shape = font.getGlyph(words[0], 100, false).bounds;
+        const unsigned int pixels = std::max(1u, (unsigned int)std::lround(height * 100.f / shape.size.y * sharp));
+        sf::Text line(font, words, pixels);
+        const sf::FloatRect box = line.getLocalBounds();
+        const float across = align == Align::Left ? 0.f : align == Align::Centre ? 0.5f : 1.f;
+        line.setOrigin(box.position + sf::Vector2f(box.size.x * across, box.size.y / 2.f));
+        line.setScale({1.f / sharp, 1.f / sharp});
+
+        // Like a rickshaw painter: shadow, thick edge, thin light line, then the letters
+        auto layer = [&](float edge, sf::Color color, sf::Vector2f shift) {
+            line.setFillColor(color);
+            line.setOutlineColor(color);
+            line.setOutlineThickness(edge * height * sharp);
+            line.setPosition(centre + shift * height);
+            target.draw(line);
         };
-        // Static city neon blobs (from image mood)
-        drawGlow(w * 0.12f, h * 0.2f, w * 0.10f, UIPalette::NeonCyan);
-        drawGlow(w * 0.85f, h * 0.15f, w * 0.12f, UIPalette::NeonPink);
-        drawGlow(w * 0.9f, h * 0.8f, w * 0.14f, UIPalette::NeonGold);
-        drawGlow(w * 0.08f, h * 0.9f, w * 0.11f, UIPalette::NeonPink2);
-
-        // 3. Animated horizontal light streaks (city light trails)
-        for (int i = 0; i < 6 && moving; ++i) {
-            float y = h * (0.15f + i * 0.14f);
-            float xoff = anim * (40.f + i * 15.f);
-            float len = w * 0.18f;
-            sf::RectangleShape streak(sf::Vector2f(len, 1.5f));
-            streak.setFillColor(sf::Color(190, 200, 230, 70));
-            streak.setPosition(sf::Vector2f(fmod(xoff, w + len) - len, y));
-            window.draw(streak);
-        }
-
-        // 4. Floating neon particles
-        initParticles(w, h);
-        for (auto& p : particles) {
-            if (moving) {
-                p.x += p.speedX * 0.016f;
-                p.y += p.speedY * 0.016f;
-                if (p.x < 0) p.x = w;
-                if (p.x > w) p.x = 0;
-                if (p.y < 0) p.y = h;
-                if (p.y > h) p.y = 0;
-            }
-            float tw = 0.5f + 0.5f * std::sin(p.phase + anim * 2.0f);
-            float alpha = 90.f + 120.f * tw;
-            sf::CircleShape dot(p.radius);
-            dot.setFillColor(sf::Color(p.color.r, p.color.g, p.color.b, (std::uint8_t)alpha));
-            dot.setPosition(sf::Vector2f(p.x, p.y));
-            window.draw(dot);
-        }
-
-        // 5. Darkening vignette at edges for depth
-        sf::RectangleShape vign(sf::Vector2f(w, h));
-        vign.setFillColor(sf::Color(3, 1, 6, 110));
-        window.draw(vign);
+        layer(0.085f, Enamel::Night, {0.035f, 0.075f});
+        layer(0.085f, Enamel::Red, {0.f, 0.f});
+        layer(0.022f, Enamel::Cream, {0.f, 0.f});
+        layer(0.f, Enamel::Yellow, {0.f, 0.f});
+        const sf::Vector2f size = box.size / sharp;
+        return {centre - sf::Vector2f(size.x * across, size.y / 2.f), size};
     }
 
-    void drawBackground(sf::RenderWindow& window, float anim) {
-        // Use the actual background.png as the photo backdrop, then layer neon on top
-        if (!hasTriedLoadingBg) {
-            if (globalBgTex().loadFromFile("background.png")) {
-                globalBgTex().setSmooth(true);
-                isGlobalBgLoaded = true;
-            }
-            hasTriedLoadingBg = true;
-        }
+    // ===================== Parts =====================
 
-        if (isGlobalBgLoaded) {
-            sf::Sprite bgSprite(globalBgTex());
-            sf::Vector2u texSize = globalBgTex().getSize();
-            const sf::Vector2f winSize = window.getView().getSize();
-            if (texSize.x > 0 && texSize.y > 0) {
-                bgSprite.setScale(sf::Vector2f(winSize.x / texSize.x, winSize.y / texSize.y));
-            }
-            window.draw(bgSprite);
+    float buttonFace(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, Style style, bool hover, bool pressed) {
+        using namespace Enamel;
+        struct Paint { sf::Color top, bottom, lip, frame; };
+        static const Paint paints[] = {
+            {sf::Color(238, 52, 56), sf::Color(190, 20, 40), RedDeep, Yellow},
+            {sf::Color(30, 116, 138), sf::Color(16, 82, 104), sf::Color(5, 36, 52), sf::Color(124, 206, 214)},
+            {sf::Color(120, 24, 52), sf::Color(90, 14, 42), sf::Color(44, 4, 24), sf::Color(232, 128, 140)},
+            {sf::Color(44, 74, 86), sf::Color(36, 62, 74), sf::Color(10, 34, 46), sf::Color(88, 122, 132)},
+        };
+        const Paint& p = paints[(int)style];
+        const float light = pressed || style == Style::Off ? 0.f : hover ? 0.16f : 0.f;
+        const float lip = std::clamp(size.y * 0.09f, 3.f, 6.f), down = pressed ? lip * 0.7f : 0.f;
+        const float radius = std::min(12.f, size.y * 0.26f);
+        const sf::Vector2f face(size.x, size.y - lip), at(pos.x, pos.y + down);
 
-            // Slight dark overlay so UI pops over the photo
-            sf::RectangleShape overlay(winSize);
-            overlay.setFillColor(sf::Color(7, 9, 19, 70));
-            window.draw(overlay);
-        } else {
-            drawAnimatedNeonBackground(window, anim, false);
-        }
+        Painter paint;
+        paint.roundRect(pos + sf::Vector2f(-2.f, lip), size + sf::Vector2f(4.f, 1.f), radius + 2.f, faded(Night, 0.35f));
+        paint.roundRect(pos + sf::Vector2f(0.f, lip), face, radius, p.lip);
+        paint.roundRect(at, face, radius, mixed(p.top, Cream, light), mixed(p.bottom, Cream, light));
+        paint.roundFrame(at + sf::Vector2f(3.f, 3.f), face - sf::Vector2f(6.f, 6.f), radius - 2.f, hover ? 2.5f : 1.6f,
+                         hover && style != Style::Off ? mixed(p.frame, Cream, 0.4f) : p.frame);
+        paint.draw(target);
+        return down;
     }
 
-    void drawNeonPanel(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                       sf::Color glowColor) {
-        // Glass body
-        sf::RectangleShape body(size);
-        body.setFillColor(sf::Color(10, 16, 28, 215));
-        body.setPosition(pos);
-        window.draw(body);
-
-        // Neon border (double-layered glow)
-        sf::RectangleShape border(size);
-        border.setFillColor(sf::Color::Transparent);
-        border.setOutlineThickness(1.5f);
-        border.setOutlineColor(sf::Color(glowColor.r, glowColor.g, glowColor.b, 160));
-        border.setPosition(pos);
-        window.draw(border);
-
-        sf::RectangleShape outerGlow(size + sf::Vector2f(6, 6));
-        outerGlow.setFillColor(sf::Color::Transparent);
-        outerGlow.setOutlineThickness(1.f);
-        outerGlow.setOutlineColor(sf::Color(glowColor.r, glowColor.g, glowColor.b, 50));
-        outerGlow.setPosition(pos - sf::Vector2f(3, 3));
-        window.draw(outerGlow);
-
-        // Glowing top accent bar
-        sf::RectangleShape accent(sf::Vector2f(size.x, 3.f));
-        accent.setFillColor(glowColor);
-        accent.setPosition(sf::Vector2f(pos.x, pos.y));
-        window.draw(accent);
-    }
-
-    void drawNeonInput(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                       bool focused, const std::string& label, const sf::Font& font) {
-        sf::Text lbl(font, label, 13);
-        lbl.setFillColor(focused ? UIPalette::NeonCyan2 : sf::Color(160, 175, 205));
-        lbl.setStyle(sf::Text::Bold);
-        lbl.setPosition(sf::Vector2f(pos.x, pos.y - 21.f));
-        window.draw(lbl);
-
-        sf::Color body = focused ? sf::Color(18, 28, 48, 225) : sf::Color(12, 20, 36, 210);
-        sf::Color border = focused ? UIPalette::NeonCyan2 : sf::Color(90, 110, 150);
-
-        sf::RectangleShape box(size);
-        box.setFillColor(body);
-        box.setPosition(pos);
-        window.draw(box);
-
-        sf::RectangleShape outline(size + sf::Vector2f(2, 2));
-        outline.setFillColor(sf::Color::Transparent);
-        outline.setOutlineThickness(focused ? 2.f : 1.f);
-        outline.setOutlineColor(sf::Color(border.r, border.g, border.b, 200));
-        outline.setPosition(pos - sf::Vector2f(1, 1));
-        window.draw(outline);
-    }
-
-    void drawNeonButton(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                        const std::string& text, const sf::Font& font, sf::Color base, float anim,
-                        bool hover, bool pressed) {
-        float pulse = 0.5f + 0.5f * std::sin(anim * 3.0f);
-        sf::Color baseBright = brighten(base, (int)(25 * pulse) + (pressed ? -45 : hover ? 35 : 0));
-
-        // Outer glow
-        sf::RectangleShape halo(size + sf::Vector2f(8, 8));
-        halo.setFillColor(sf::Color::Transparent);
-        halo.setOutlineThickness(2.f);
-        halo.setOutlineColor(sf::Color(base.r, base.g, base.b, (std::uint8_t)(60 + 60 * pulse)));
-        halo.setPosition(pos - sf::Vector2f(4, 4));
-        window.draw(halo);
-
-        sf::RectangleShape btn(size);
-        btn.setFillColor(baseBright);
-        btn.setPosition(pos);
-        window.draw(btn);
-
-        sf::RectangleShape outline(size);
-        outline.setFillColor(sf::Color::Transparent);
-        outline.setOutlineThickness(hover ? 2.5f : 1.5f);
-        outline.setOutlineColor(sf::Color(255, 255, 255, hover ? 230 : 90));
-        outline.setPosition(pos);
-        window.draw(outline);
-
-        sf::Text lbl(font, text, size.y >= 60.f ? 20 : 16);
-        lbl.setStyle(sf::Text::Bold);
-        lbl.setFillColor(sf::Color::White);
-        sf::FloatRect tb = lbl.getLocalBounds();
-        lbl.setOrigin(sf::Vector2f(tb.position.x + tb.size.x / 2.f, tb.position.y + tb.size.y / 2.f));
-        lbl.setPosition(sf::Vector2f(pos.x + size.x / 2.f, pos.y + size.y / 2.f + (pressed ? 2.f : 0.f)));
-        window.draw(lbl);
-    }
-
-    void button(sf::RenderWindow& window, Hotspots& spots, int id, const sf::Vector2f& pos,
-                const sf::Vector2f& size, const std::string& text, const sf::Font& font,
-                sf::Color base, float anim) {
+    void button(sf::RenderTarget& target, Hotspots& spots, int id, sf::Vector2f pos, sf::Vector2f size,
+                const std::string& label, Style style, const std::string& key) {
         const sf::FloatRect area(pos, size);
         spots.add(id, area);
         const bool hover = spots.contains(area);
-        drawNeonButton(window, pos, size, text, font, base, anim, hover, hover && spots.isPressed(id));
-    }
+        const float lip = std::clamp(size.y * 0.09f, 3.f, 6.f);
+        const float down = buttonFace(target, pos, size, style, hover, hover && spots.isPressed(id));
+        const float letters = label.size() == 1 ? size.y * 0.5f : std::clamp(size.y * 0.36f, 15.f, 24.f);
+        const float middle = pos.y + (size.y - lip) / 2.f + down;
+        const sf::Color ink = style == Style::Off ? Enamel::Soft : Enamel::Cream;
 
-    sf::FloatRect drawCentered(sf::RenderWindow& window, const sf::Font& font, const std::string& text,
-                               unsigned int size, sf::Color color, float x, float y, bool bold) {
-        sf::Text t(font, text, size);
-        if (bold) t.setStyle(sf::Text::Bold);
-        t.setFillColor(color);
-        const sf::FloatRect b = t.getLocalBounds();
-        t.setOrigin(sf::Vector2f(b.position.x + b.size.x / 2.f, b.position.y + b.size.y / 2.f));
-        t.setPosition(sf::Vector2f(x, y));
-        window.draw(t);
-        return t.getGlobalBounds();
-    }
-
-    sf::FloatRect drawStatusPill(sf::RenderWindow& window, const sf::Font& font, const std::string& text,
-                                 sf::Color color, float x, float y, bool centered) {
-        const float h = 28.f, r = h / 2.f;
-        sf::Text label(font, text, 13);
-        label.setStyle(sf::Text::Bold);
-        label.setFillColor(color);
-        const float w = label.getLocalBounds().size.x + 44.f;
-        const sf::Vector2f pos(centered ? std::round(x - w / 2.f) : x, y);
-
-        const sf::Color body(color.r / 5, color.g / 5, color.b / 5);
-        sf::CircleShape cap(r);
-        cap.setFillColor(body);
-        for (float left : {pos.x, pos.x + w - h}) {
-            cap.setPosition(sf::Vector2f(left, pos.y));
-            window.draw(cap);
+        const bool hint = showKeys && !key.empty();
+        const float keySize = letters * 0.68f, keyWidth = hint ? textWidth(target, Face::Bold, key, keySize) + 14.f : 0.f;
+        const float width = textWidth(target, Face::Bold, label, letters) + (hint ? keyWidth + 12.f : 0.f);
+        const float left = pos.x + (size.x - width) / 2.f;
+        text(target, Face::Bold, label, letters, ink, {left, middle});
+        if (hint) {
+            const sf::Vector2f chip(keyWidth, keySize * 1.55f), at(left + width - keyWidth, middle - keySize * 0.775f);
+            Painter paint;
+            paint.roundRect(at, chip, 5.f, faded(Enamel::Night, 0.45f));
+            paint.draw(target);
+            text(target, Face::Bold, key, keySize, ink, {at.x + keyWidth / 2.f, middle}, Align::Centre);
         }
-        sf::RectangleShape middle(sf::Vector2f(w - h, h));
-        middle.setFillColor(body);
-        middle.setPosition(sf::Vector2f(pos.x + r, pos.y));
-        window.draw(middle);
-
-        sf::CircleShape dot(4.f);
-        dot.setFillColor(color);
-        dot.setPosition(sf::Vector2f(pos.x + 14.f, pos.y + r - 4.f));
-        window.draw(dot);
-        label.setPosition(sf::Vector2f(pos.x + 28.f, pos.y + 6.f));
-        window.draw(label);
-        return sf::FloatRect(pos, sf::Vector2f(w, h));
     }
 
-    void drawNeonCard(sf::RenderWindow& window, const sf::Vector2f& pos, const sf::Vector2f& size,
-                      sf::Color accent) {
-        sf::RectangleShape body(size);
-        body.setFillColor(sf::Color(12, 20, 34, 215));
-        body.setPosition(pos);
-        window.draw(body);
+    void input(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, bool focused, const std::string& label) {
+        using namespace Enamel;
+        text(target, Face::Bold, label, 15.f, focused ? Yellow : Soft, {pos.x + 2.f, pos.y - 13.f});
+        Painter paint;
+        if (focused) paint.roundRect(pos - sf::Vector2f(4.f, 4.f), size + sf::Vector2f(8.f, 8.f), 13.f, faded(Yellow, 0.22f));
+        paint.roundRect(pos, size, 10.f, sf::Color(4, 28, 40));
+        paint.roundFrame(pos, size, 10.f, focused ? 2.5f : 1.5f, focused ? Yellow : sf::Color(66, 124, 138));
+        paint.draw(target);
+    }
 
-        sf::RectangleShape outline(size);
-        outline.setFillColor(sf::Color::Transparent);
-        outline.setOutlineThickness(1.5f);
-        outline.setOutlineColor(sf::Color(accent.r, accent.g, accent.b, 140));
-        outline.setPosition(pos);
-        window.draw(outline);
+    void inset(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, sf::Color frame) {
+        Painter paint;
+        paint.roundRect(pos, size, 12.f, sf::Color(7, 46, 62), sf::Color(5, 32, 46));
+        paint.roundFrame(pos, size, 12.f, 1.6f, frame);
+        paint.draw(target);
+    }
 
-        sf::RectangleShape accentBar(sf::Vector2f(size.x, 3.f));
-        accentBar.setFillColor(accent);
-        accentBar.setPosition(sf::Vector2f(pos.x, pos.y));
-        window.draw(accentBar);
+    sf::FloatRect pill(sf::RenderTarget& target, const std::string& words, sf::Color color, sf::Vector2f at, Align align) {
+        const sf::Vector2f size(textWidth(target, Face::Bold, words, 15.f) + 44.f, 30.f);
+        const sf::Vector2f pos(align == Align::Left ? at.x : align == Align::Centre ? at.x - size.x / 2.f : at.x - size.x,
+                               at.y - size.y / 2.f);
+        Painter paint;
+        paint.roundRect(pos, size, size.y / 2.f, sf::Color(4, 28, 40));
+        paint.roundFrame(pos, size, size.y / 2.f, 1.4f, mixed(color, Enamel::Night, 0.45f));
+        paint.disc({pos.x + 17.f, at.y}, 4.5f, color);
+        paint.draw(target);
+        text(target, Face::Bold, words, 15.f, color, {pos.x + 29.f, at.y});
+        return {pos, size};
+    }
+
+    sf::FloatRect fact(sf::RenderTarget& target, Art::Icon icon, const std::string& words, float size, sf::Color iconColor,
+                       sf::Color textColor, sf::Vector2f at, Align align, Face face) {
+        const float picture = size * 1.05f, gap = size * 0.38f;
+        const float width = picture + gap + textWidth(target, face, words, size);
+        const float left = align == Align::Left ? at.x : align == Align::Centre ? at.x - width / 2.f : at.x - width;
+        Painter paint;
+        Art::icon(paint, icon, {left + picture / 2.f, at.y}, picture, iconColor);
+        paint.draw(target);
+        text(target, face, words, size, textColor, {left + picture + gap, at.y});
+        return {{left, at.y - picture / 2.f}, {width, picture}};
+    }
+
+    void bar(sf::RenderTarget& target, sf::Vector2f pos, sf::Vector2f size, float fraction, sf::Color color) {
+        Painter paint;
+        const float radius = size.y / 2.f, filled = std::clamp(fraction, 0.f, 1.f) * (size.x - 4.f);
+        paint.roundRect(pos, size, radius, sf::Color(3, 22, 33));
+        if (filled > 1.f)
+            paint.roundRect(pos + sf::Vector2f(2.f, 2.f), {std::max(filled, size.y - 4.f), size.y - 4.f}, radius - 2.f,
+                            mixed(color, Enamel::Cream, 0.25f), color);
+        paint.roundFrame(pos, size, radius, 1.2f, sf::Color(66, 124, 138));
+        paint.draw(target);
+    }
+
+    void veil(sf::RenderTarget& target, float strength) {
+        Painter paint;
+        paint.rect({0.f, 0.f}, target.getView().getSize(), faded(Enamel::Night, strength));
+        paint.draw(target);
     }
 
 } // namespace Ui

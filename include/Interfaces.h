@@ -64,6 +64,7 @@ namespace KUET {
         
         virtual void checkRequirements(void* /*playerPtr*/) {}
         
+        const std::vector<MissionRequirement>& getRequirements() const { return requirements; }
         std::string getDialogue() const { return dialogue; }
         int getStatus() const { return missionStatus; }
         float getTimeLeft() const { return timeLimit; }

@@ -1,0 +1,57 @@
+/* The look shared by the page around the game: the enamel paints, letters and
+   petal borders of a Bangladeshi rickshaw, the same as inside the game. */
+@font-face { font-family: "Hind Siliguri Game"; font-weight: 500; font-display: swap; src: url(fonts/hind-siliguri-medium.woff2) format("woff2"); }
+@font-face { font-family: "Hind Siliguri Game"; font-weight: 700; font-display: swap; src: url(fonts/hind-siliguri-bold.woff2) format("woff2"); }
+@font-face { font-family: "Shrikhand Game"; font-display: swap; src: url(fonts/shrikhand.woff2) format("woff2"); }
+/* Only the letters of the painted words on this page */
+@font-face { font-family: "Rickshaw Lettering"; font-display: swap; src: url(fonts/galada-lettering.woff2) format("woff2"); }
+
+:root {
+  --night: #071a29;
+  --plate-deep: #082b3b;
+  --plate: #0d4254;
+  --plate-high: #186275;
+  --edge-line: #427c8a;
+  --red: #d6202c;
+  --red-deep: #800c1e;
+  --yellow: #ffc82c;
+  --gold: #e2961c;
+  --pink: #ec3680;
+  --sky: #42bed4;
+  --cream: #fff3d6;
+  --soft: #abcbcd;
+  --text: "Hind Siliguri Game", "Hind Siliguri", system-ui, sans-serif;
+  --title: "Shrikhand Game", Georgia, serif;
+  --lettering: "Rickshaw Lettering", "Noto Sans Bengali", "Nirmala UI", sans-serif;
+}
+
+/* A painted plate with lotus buds around it */
+.plate {
+  box-sizing: border-box;
+  border: 20px solid var(--red);
+  border-image: url(petals.svg) 28 round;
+  background: linear-gradient(var(--plate), var(--plate-deep)) padding-box;
+  color: var(--cream);
+}
+
+/* Bangla words, painted: yellow letters with a thick red edge */
+.lettering { overflow: visible; font-family: var(--lettering); }
+.lettering text { fill: var(--yellow); stroke: var(--red); stroke-width: .24em; stroke-linejoin: round; paint-order: stroke; }
+.lettering text:first-child { fill: var(--night); stroke: var(--night); }
+
+.enamel {
+  padding: .7rem 1.5rem .8rem;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(#ee3438, #be1428);
+  box-shadow: inset 0 0 0 3px #cf1f30, inset 0 0 0 4.5px var(--yellow), 0 5px 0 var(--red-deep), 0 8px 12px rgb(7 26 41 / .4);
+  color: var(--cream);
+  font: 700 1.1rem/1.2 var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.enamel.plain { background: linear-gradient(#1e748a, #105268); box-shadow: inset 0 0 0 3px #17647a, inset 0 0 0 4.5px #7cced6, 0 5px 0 #052434, 0 8px 12px rgb(7 26 41 / .4); }
+.enamel:hover { filter: brightness(1.12); }
+.enamel:active { translate: 0 3px; box-shadow: inset 0 0 0 3px #cf1f30, inset 0 0 0 4.5px var(--yellow), 0 2px 0 var(--red-deep); }
+.enamel.plain:active { box-shadow: inset 0 0 0 3px #17647a, inset 0 0 0 4.5px #7cced6, 0 2px 0 #052434; }
+.enamel:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }

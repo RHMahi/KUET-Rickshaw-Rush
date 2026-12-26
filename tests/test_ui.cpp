@@ -77,7 +77,17 @@ TEST_CASE("menus keep their size in large windows and shrink to fit small ones")
         CHECK(shown.x >= needed.x - 1.f);
         CHECK(shown.y >= needed.y - 1.f);
     }
+    // A 4K window enlarges the menu instead of leaving it tiny in the middle
+    CHECK(Ui::fitView({3740, 2060}, needed).getSize().y == doctest::Approx(1000.f));
+
     // Same proportions as the window, so nothing looks stretched
     const sf::Vector2f shown = Ui::fitView({1266, 668}, needed).getSize();
     CHECK(shown.x / shown.y == doctest::Approx(1266.f / 668.f).epsilon(0.01));
+}
+
+TEST_CASE("panels over a mission are enlarged only as far as they fit") {
+    const sf::Vector2f window(1800.f, 900.f);
+    CHECK(Ui::zoomView(window, {600.f, 300.f}, 1.5f).getSize() == sf::Vector2f(1200.f, 600.f));
+    CHECK(Ui::zoomView(window, {600.f, 900.f}, 1.5f).getSize() == window);
+    CHECK(Ui::zoomView(window, {600.f, 1800.f}, 1.f).getSize() == sf::Vector2f(3600.f, 1800.f));
 }
