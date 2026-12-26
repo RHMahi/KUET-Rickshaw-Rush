@@ -152,7 +152,7 @@ namespace KUET {
 
     // The buttons on the panels over the game (pause, help, results). main.cpp
     // draws those panels, so it also asks which button was clicked.
-    enum class PanelButton { Resume, Dashboard, Help, Quit, CloseHelp, Next, Retry };
+    enum class PanelButton { Pause, Resume, Dashboard, Help, Quit, CloseHelp, Next, Retry };
 
     class PlayingScreen : public ScreenState {
     private:
