@@ -62,25 +62,36 @@ namespace KUET {
             int spd = 0, fuel = 0, ar = 0, tb = 0, pnt = 0;
         };
 
+        void readProgress(istream& in, UserRecord& r) {
+            in >> r.e >> r.m >> r.s;
+            // Extended upgrade fields (backward compatible: default 0 if absent)
+            in >> r.spd >> r.fuel >> r.ar >> r.tb >> r.pnt;
+        }
+
         // Parses one line; returns false for lines without username + secret.
         bool parseRecord(const string& line, UserRecord& r) {
             istringstream iss(line);
             if (!(iss >> r.username >> r.secret)) return false;
-            iss >> r.e >> r.m >> r.s;
-            // Extended upgrade fields (backward compatible: default 0 if absent)
-            iss >> r.spd >> r.fuel >> r.ar >> r.tb >> r.pnt;
+            readProgress(iss, r);
             return true;
         }
 
-        string formatRecord(const UserProfile& u) {
+        string formatProgress(const UserProfile& u) {
             ostringstream os;
-            os << u.getUsername() << " " << u.getPasswordHash()
-               << " " << u.getTotalEarnings() << " " << u.getUnlockedMission()
+            os << u.getTotalEarnings() << " " << u.getUnlockedMission()
                << " " << u.getHighestScore()
                << " " << u.getSpeedUpgrade() << " " << u.getFuelUpgrade()
                << " " << u.getArmorUpgrade() << " " << u.getTurboUpgrade()
                << " " << u.getPaintIndex();
             return os.str();
+        }
+
+        string formatRecord(const UserProfile& u) {
+            return u.getUsername() + " " + u.getPasswordHash() + " " + formatProgress(u);
+        }
+
+        UserProfile profileOf(const UserRecord& r) {
+            return UserProfile(r.username, r.secret, r.e, r.m, r.s, r.spd, r.fuel, r.ar, r.tb, r.pnt);
         }
 
         string firstToken(const string& line) {
@@ -102,6 +113,7 @@ namespace KUET {
     UserProfile AuthManager::currentUser;
     bool AuthManager::isLoggedIn = false;
     string AuthManager::usersFile = "users.txt";
+    OnlineAccounts* AuthManager::online = nullptr;
 
     bool AuthManager::checkIsLoggedIn() { return isLoggedIn; }
     UserProfile& AuthManager::getCurrentUser() { return currentUser; }
@@ -147,7 +159,7 @@ namespace KUET {
             if (!parseRecord(line, r) || r.username != username) continue;
             if (!Password::verify(r.secret, password)) continue;
 
-            currentUser = UserProfile(r.username, r.secret, r.e, r.m, r.s, r.spd, r.fuel, r.ar, r.tb, r.pnt);
+            currentUser = profileOf(r);
             isLoggedIn = true;
 
             // Upgrade legacy (or outdated) records to a fresh Argon2id hash.
@@ -187,6 +199,30 @@ namespace KUET {
             cerr << "[AUTH] Could not write " << usersFile << "; account not created\n";
             return false;
         }
+        return true;
+    }
+
+    string AuthManager::progressOf(const string& username, const string& password) {
+        vector<string> lines;
+        if (!Password::init() || SafeFile::readLines(usersFile, lines) == SafeFile::ReadResult::Error) return "";
+        for (const auto& line : lines) {
+            UserRecord r;
+            if (parseRecord(line, r) && r.username == username && Password::verify(r.secret, password))
+                return formatProgress(profileOf(r));
+        }
+        return "";
+    }
+
+    bool AuthManager::adoptAccount(const OnlineAccounts::Account& account, const string& password) {
+        UserRecord r;
+        r.username = account.username;
+        istringstream progress(account.progress);
+        readProgress(progress, r);
+        r.secret = Password::hash(password);
+        if (r.username.empty() || r.secret.empty()) return false;
+        currentUser = profileOf(r);
+        isLoggedIn = true;
+        if (!saveProgress(0, r.m, r.s)) cerr << "[AUTH] No copy of the account could be kept on this device\n";
         return true;
     }
 
@@ -271,7 +307,8 @@ namespace KUET {
         if (uname.empty()) { field = Field::Username; return fail("Please enter a username."); }
         if (pass.empty()) { field = Field::Password; return fail("Please enter a password."); }
         if (form == Form::LogIn) {
-            if (!AuthManager::userExists(uname))
+            // An account server may know accounts that this device doesn't
+            if (!AuthManager::getOnlineAccounts() && !AuthManager::userExists(uname))
                 return fail("There is no account named \"" + uname + "\".", true);
         } else {
             if (AuthManager::userExists(uname))
@@ -288,6 +325,45 @@ namespace KUET {
         offerSwitch = false;
         status = Status::Working;
         framesWaited = 0;
+        asked = false;
+    }
+
+    void LoginScreen::askServer() {
+        OnlineAccounts::Request request;
+        request.registering = form == Form::Register;
+        request.username = uname;
+        request.password = pass;
+        if (!request.registering) request.progress = AuthManager::progressOf(uname, pass);
+        AuthManager::getOnlineAccounts()->ask(request);
+        asked = true;
+    }
+
+    void LoginScreen::readServer() {
+        using Answer = OnlineAccounts::Answer;
+        OnlineAccounts::Account account;
+        const Answer answer = AuthManager::getOnlineAccounts()->answer(account);
+        const bool registering = form == Form::Register;
+        switch (answer) {
+            case Answer::Waiting:
+                return;
+            case Answer::Ok:
+                if (!AuthManager::adoptAccount(account, pass)) return fail("Something went wrong. Please try again.");
+                return enter();
+            case Answer::NameTaken:
+                return fail("\"" + uname + "\" is already registered.", true);
+            case Answer::TooManyTries:
+                return fail("Too many tries. Please wait a few minutes.");
+            case Answer::WrongPassword:
+            case Answer::NoAccount:
+            case Answer::Unreachable:
+                break;
+        }
+        // An account kept on this device still opens, and so does a new one without a server
+        if (registering || AuthManager::userExists(uname)) return finish();
+        if (answer == Answer::NoAccount) return fail("There is no account named \"" + uname + "\".", true);
+        if (answer == Answer::Unreachable) return fail("The account server can't be reached. Check your internet.");
+        field = Field::Password;
+        fail("Wrong password. Please try again.");
     }
 
     void LoginScreen::finish() {
@@ -298,6 +374,10 @@ namespace KUET {
             field = Field::Password;
             return fail("Wrong password. Please try again.");
         }
+        enter();
+    }
+
+    void LoginScreen::enter() {
         SoundManager::play(SFX::Success);
         for (string* secret : {&pass, &again}) {   // don't keep the password around
             std::fill(secret->begin(), secret->end(), '\0');
@@ -311,7 +391,10 @@ namespace KUET {
         if (status == Status::Working) {
             // Hashing the password stops the game for a moment, so let the
             // "Logging in..." label reach the screen first
-            if (++framesWaited > 2) finish();
+            if (++framesWaited <= 2) return this;
+            if (!AuthManager::getOnlineAccounts()) finish();
+            else if (!asked) askServer();
+            else readServer();
         } else if (status == Status::Done) {
             doneTimer -= dt;
             if (doneTimer <= 0.f) return new DashboardScreen(form == Form::Register);
